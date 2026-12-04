@@ -62,6 +62,7 @@ impl<'a> Task<'a> {
     fn build_request(&self) -> Request {
         Request {
             task_id: self.task,
+            variants: vec![],
             problem_size: None,
         }
     }

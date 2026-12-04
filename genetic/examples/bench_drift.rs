@@ -128,7 +128,7 @@ fn run(
     letterbox_size: usize,
 ) -> RunResult {
     let (app, env) = capabilities();
-    let mut controller = GeneticController::new(letterbox_size, config, &app, &env);
+    let mut controller = GeneticController::new(letterbox_size, config, &app, &env, vec![]);
     let mut letterbox = Letterbox::new(letterbox_size);
 
     let mut immigration_count = 0;

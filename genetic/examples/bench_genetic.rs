@@ -118,7 +118,7 @@ fn run(
     convergence_score_threshold: f32,
 ) -> Option<usize> {
     let (app, env) = capabilities();
-    let mut controller = GeneticController::new(letterbox_size, config, &app, &env);
+    let mut controller = GeneticController::new(letterbox_size, config, &app, &env, vec![]);
     let mut letterbox = Letterbox::new(letterbox_size);
 
     let mut recent_score_error_ratios = vec![f32::INFINITY; CONVERGENCE_WINDOW];

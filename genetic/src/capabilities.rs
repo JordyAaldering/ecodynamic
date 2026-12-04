@@ -33,4 +33,7 @@ pub struct HardwareCapabilities {
     /// Enable power limiting control.
     #[clap(long, env = "DO_POWER_CONTROL")]
     pub do_power_control: bool,
+    /// Enable variant selection control.
+    #[clap(long, env = "DO_VARIANT_CONTROL")]
+    pub do_variant_control: bool,
 }

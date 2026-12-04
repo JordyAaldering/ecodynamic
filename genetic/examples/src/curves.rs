@@ -217,6 +217,7 @@ pub fn capabilities() -> (Properties, HardwareCapabilities) {
 		do_thread_control: false,
 		do_pinning_control: false,
 		do_power_control: true,
+		do_variant_control: false,
 	};
 	(app, env)
 }

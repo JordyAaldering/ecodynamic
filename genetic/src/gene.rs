@@ -1,10 +1,12 @@
 mod thread_count;
 mod pinning_strategy;
 mod powercap;
+mod variant;
 
 pub(crate) use thread_count::ThreadCount;
 pub(crate) use pinning_strategy::PinningStrategy;
 pub(crate) use powercap::Powercap;
+pub(crate) use variant::Variant;
 
 pub trait Gene {
     fn crossover(&self, other: &Self, t: f32) -> Self;
@@ -103,5 +105,23 @@ impl Gene for Powercap {
 
     fn similarity(&self, other: &Self) -> f32 {
         (self.powercap - other.powercap).abs()
+    }
+}
+
+impl Gene for Variant {
+    fn crossover(&self, other: &Self, t: f32) -> Self {
+        if t < 0.5 {
+            Self { variant: self.variant }
+        } else {
+            Self { variant: other.variant }
+        }
+    }
+
+    fn mutate(&mut self, _strength: f32) -> f32 {
+        1.0
+    }
+
+    fn similarity(&self, other: &Self) -> f32 {
+        (self == other).into()
     }
 }

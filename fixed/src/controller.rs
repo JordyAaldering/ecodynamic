@@ -17,7 +17,7 @@ impl Controller for FixedController {
     fn request(&self, _index: usize) -> Demand {
         Demand {
             num_threads: self.num_threads,
-            powercap_pct: 1.0,
+            ..Default::default()
         }
     }
 

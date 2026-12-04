@@ -13,6 +13,7 @@ pub struct GeneticController<'a> {
     config: &'a GeneticConfig,
     app: &'a Properties,
     env: &'a HardwareCapabilities,
+    variants: Vec<i32>,
     // Debugging metadata
     pub generation: usize,
     pub immigration_was_triggered: bool,
@@ -261,7 +262,7 @@ impl<'a> Controller for GeneticController<'a> {
         // Fill remaining chromosomes by immigration
         let immigration_count = population_size.saturating_sub(immigration_start);
         for (offset, i) in (immigration_start..population_size).enumerate() {
-            self.population[i] = Chromosome::immigrate(self.app, self.env, offset, immigration_count);
+            self.population[i] = Chromosome::immigrate(self.app, self.env, &self.variants, offset, immigration_count);
         }
 
         // To minimise changes in the runtime we sort by the recommended power limit
@@ -277,16 +278,10 @@ impl<'a> Controller for GeneticController<'a> {
 }
 
 impl<'a> GeneticController<'a> {
-    pub fn store_state(&mut self, index: usize, thread_utilization: u16) {
-        debug_assert!(index < self.population.len());
-        let chromosome = &mut self.population[index];
-        chromosome.store_state(thread_utilization);
-    }
-
     /// Instead of randomly initialized values, use an even spread over valid thread
     /// counts and power limits to reduce duplication and increase the chances of
     /// finding an optimum immediately.
-    pub fn new(letterbox_size: usize, config: &'a GeneticConfig, app: &'a Properties, env: &'a HardwareCapabilities) -> Self {
+    pub fn new(letterbox_size: usize, config: &'a GeneticConfig, app: &'a Properties, env: &'a HardwareCapabilities, variants: Vec<i32>) -> Self {
         let population = (0..letterbox_size)
             .map(|mut i| {
                 if config.initial_population_descending {
@@ -294,7 +289,7 @@ impl<'a> GeneticController<'a> {
                 }
 
                 let t = i as f32 / (letterbox_size - 1) as f32;
-                Chromosome::lerp(app, env, t)
+                Chromosome::lerp(app, env, &variants, t)
             })
             .collect();
 
@@ -309,9 +304,16 @@ impl<'a> GeneticController<'a> {
             config,
             app,
             env,
+            variants,
             generation: 0,
             immigration_was_triggered: false,
         }
+    }
+
+    pub fn store_state(&mut self, index: usize, thread_utilization: u16) {
+        debug_assert!(index < self.population.len());
+        let chromosome = &mut self.population[index];
+        chromosome.store_state(thread_utilization);
     }
 
     fn score(&self, samples: Vec<Sample>) -> Vec<f32> {

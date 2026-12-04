@@ -51,7 +51,7 @@ fn handle_client(
 
     let mut tasks = ApplicationContext::new(
         letterbox_size,
-        || GeneticController::new(letterbox_size, &config, &app, &env),
+        || GeneticController::new(letterbox_size, &config, &app, &env, vec![]),
     );
 
     let mut last_thread_count = 0;
