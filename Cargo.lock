@@ -271,18 +271,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
-name = "fixed"
-version = "0.1.0"
-dependencies = [
- "clap",
- "ctrlc",
- "ecodynamic-api",
- "ecodynamic-core",
- "env_logger",
- "log",
-]
-
-[[package]]
 name = "genetic"
 version = "0.1.0"
 dependencies = [
@@ -396,6 +384,18 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "logger"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "ctrlc",
+ "ecodynamic-api",
+ "ecodynamic-core",
+ "env_logger",
+ "log",
+]
 
 [[package]]
 name = "memchr"

@@ -1,6 +1,6 @@
 mod controller;
 
-use std::{io::{self, BufReader}, os::unix::net::UnixStream, process, thread};
+use std::{io::{self, BufReader, Write}, os::unix::net::UnixStream, path::{Path, PathBuf}, process, thread};
 
 use clap::Parser;
 use ecodynamic_api::*;
@@ -13,9 +13,35 @@ struct Args {
     /// Exit after handling a single client.
     #[arg(long, action)]
     once: bool,
+    /// Path to the output file.
+    #[arg(short('o'), long)]
+    out: PathBuf,
 }
 
-fn handle_client(mut stream: UnixStream) -> io::Result<()> {
+fn log_to_file(sample: &Sample, path: &Path) -> io::Result<()> {
+    let Sample {
+        task_id,
+        energy,
+        runtime,
+        usertime,
+    } = sample;
+
+    let csv = format!(
+        "{},{},{},{}\n",
+        task_id,
+        energy,
+        runtime,
+        usertime.unwrap_or_default()
+    );
+
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?
+        .write_all(csv.as_bytes())
+}
+
+fn handle_client(mut stream: UnixStream, out: &Path) -> io::Result<()> {
     let mut rdr = BufReader::new(stream.try_clone()?);
 
     // First message must be the application's capabilities
@@ -33,6 +59,7 @@ fn handle_client(mut stream: UnixStream) -> io::Result<()> {
                 socket::write(&mut stream, &demand)?;
             }
             socket::Response::Sample(sample) => {
+                log_to_file(&sample, out)?;
                 tasks.push(sample);
             }
             socket::Response::Disconnect => {
@@ -47,6 +74,7 @@ fn main() -> io::Result<()> {
 
     let Args {
         once,
+        out,
     } = Args::parse();
 
     let listener = socket::open()?;
@@ -59,11 +87,12 @@ fn main() -> io::Result<()> {
 
     if once {
         let stream = listener.incoming().next().unwrap()?;
-        handle_client(stream)?;
+        handle_client(stream, &out)?;
     } else {
         for stream in listener.incoming().map_while(Result::ok) {
+            let out = out.clone();
             thread::spawn(move || {
-                handle_client(stream).unwrap()
+                handle_client(stream, &out).unwrap()
             });
         }
     }

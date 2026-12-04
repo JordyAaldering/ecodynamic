@@ -21,4 +21,4 @@ In addition, this enables more complicated communication patterns in the future,
 - `delta`: delta-based, energy-optimising thread controller.
 - `corridor`: corridor-based, runtime-optimising thread controller.
 - `genetic`: genetic algorithm, EDT-optimising, thread and powercap controller.
-- `fixed`: Template controller that always returns the same configuration.
+- `logger`: Always returns the same configuration, but logs measurements to a file.

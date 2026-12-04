@@ -6,6 +6,6 @@ members = [
     "ecodynamic",
     "corridor",
     "delta",
-    "fixed",
     "genetic",
+    "logger",
 ]
