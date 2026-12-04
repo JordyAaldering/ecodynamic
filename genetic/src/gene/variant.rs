@@ -1,3 +1,5 @@
+use crate::Gene;
+
 /// A task that has multiple implementations, of which one is selected.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Variant {
@@ -5,6 +7,10 @@ pub struct Variant {
 }
 
 impl Variant {
+    pub fn get_variant(&self) -> i32 {
+        self.variant
+    }
+
     pub fn rand(variants: &[i32]) -> Self {
         Self {
             variant: rand::random_range(0..variants.len() as i32),
@@ -17,8 +23,22 @@ impl Variant {
             variant: variants[index],
         }
     }
+}
 
-    pub fn get_variant(&self) -> i32 {
-        self.variant
+impl Gene for Variant {
+    fn crossover(&self, other: &Self, t: f32) -> Self {
+        if t < 0.5 {
+            Self { variant: self.variant }
+        } else {
+            Self { variant: other.variant }
+        }
+    }
+
+    fn mutate(&mut self, _strength: f32) -> f32 {
+        1.0
+    }
+
+    fn similarity(&self, other: &Self) -> f32 {
+        (self == other).into()
     }
 }
