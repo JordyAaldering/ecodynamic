@@ -4,15 +4,16 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-ecodynamic-core = { path = "../core" }
 ecodynamic-api = { path = "../api" }
-clap = { version = "4.6.7", features = ["derive", "env"] }
-ctrlc = "3.5.2"
-dotenvy = "0.15.7"
-env_logger = "0.11.11"
-log = "0.4.34"
-rand = "0.10.3"
-rapl-energy = "0.2.2"
+ecodynamic-core = { path = "../core" }
+
+clap = { version = "4.6", features = ["derive", "env"] }
+ctrlc = "3.5"
+dotenvy = "0.15"
+env_logger = "0.11"
+log = "0.4"
+rand = "0.10"
+rapl-energy = "0.2"
 
 [dev-dependencies]
-rand_distr = "0.6.0"
+rand_distr = "0.6"

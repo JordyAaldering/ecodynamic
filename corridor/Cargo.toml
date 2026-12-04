@@ -4,9 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-ecodynamic-core = { path = "../core" }
 ecodynamic-api = { path = "../api" }
-clap = { version = "4.6.7", features = ["derive"] }
-ctrlc = "3.5.2"
-env_logger = "0.11.11"
-log = "0.4.34"
+ecodynamic-core = { path = "../core" }
+
+clap = { version = "4.6", features = ["derive"] }
+ctrlc = "3.5"
+env_logger = "0.11"
+log = "0.4"
