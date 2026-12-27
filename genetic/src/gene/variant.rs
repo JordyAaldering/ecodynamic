@@ -35,10 +35,10 @@ impl Gene for Variant {
     }
 
     fn mutate(&mut self, _strength: f32) -> f32 {
-        1.0
+        0.0
     }
 
-    fn similarity(&self, other: &Self) -> f32 {
-        (self == other).into()
+    fn distance(&self, other: &Self) -> f32 {
+        if self == other { 0.0 } else { 1.0 }
     }
 }

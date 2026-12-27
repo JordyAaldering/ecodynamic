@@ -58,13 +58,14 @@ impl Gene for ThreadCount {
         if rand::random_bool(strength as f64) {
             self.num_threads = if rand::random_bool(0.5) { self.num_threads.saturating_sub(1) } else { self.num_threads.saturating_add(1) };
             self.num_threads = self.num_threads.clamp(1, self.max_threads);
-            return 0.0;
+            1.0
+        } else {
+            0.0
         }
-        return 1.0;
     }
 
-    fn similarity(&self, other: &Self) -> f32 {
-        (self.num_threads == other.num_threads).into()
+    fn distance(&self, other: &Self) -> f32 {
+        if self.num_threads == other.num_threads { 0.0 } else { 1.0 }
     }
 }
 

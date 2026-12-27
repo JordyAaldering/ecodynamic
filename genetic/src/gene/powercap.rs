@@ -47,12 +47,13 @@ impl Gene for Powercap {
     }
 
     fn mutate(&mut self, strength: f32) -> f32 {
+        let previous_powercap = self.powercap;
         let delta = rand::random_range(-strength..=strength);
         self.powercap = (self.powercap + delta).clamp(self.min_power, self.max_power);
-        delta
+        (self.powercap - previous_powercap).abs()
     }
 
-    fn similarity(&self, other: &Self) -> f32 {
+    fn distance(&self, other: &Self) -> f32 {
         (self.powercap - other.powercap).abs()
     }
 }

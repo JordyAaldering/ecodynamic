@@ -96,9 +96,9 @@ impl Chromosome {
 
     pub fn mutate(&mut self, strength: f32, immigration_similarity_threshold: f32) {
         let mut prev_score_reusable = true;
-        prev_score_reusable &= self.threads.mutate(strength) >= (1.0 - immigration_similarity_threshold);
-        prev_score_reusable &= self.pinning.mutate(strength) >= (1.0 - immigration_similarity_threshold);
-        prev_score_reusable &= self.power.mutate(strength) >= (1.0 - immigration_similarity_threshold);
+        prev_score_reusable &= self.threads.mutate(strength) <= immigration_similarity_threshold;
+        prev_score_reusable &= self.pinning.mutate(strength) <= immigration_similarity_threshold;
+        prev_score_reusable &= self.power.mutate(strength) <= immigration_similarity_threshold;
         if !prev_score_reusable {
             self.prev_score = None;
         }
@@ -106,9 +106,9 @@ impl Chromosome {
 
     pub fn is_similar_to(&self, other: &Self, immigration_similarity_threshold: f32) -> bool {
         let mut similar = true;
-        similar &= self.threads.similarity(&other.threads) >= (1.0 - immigration_similarity_threshold);
-        similar &= self.pinning.similarity(&other.pinning) >= (1.0 - immigration_similarity_threshold);
-        similar &= self.power.similarity(&other.power) >= (1.0 - immigration_similarity_threshold);
+        similar &= self.threads.distance(&other.threads) <= immigration_similarity_threshold;
+        similar &= self.pinning.distance(&other.pinning) <= immigration_similarity_threshold;
+        similar &= self.power.distance(&other.power) <= immigration_similarity_threshold;
         similar
     }
 
