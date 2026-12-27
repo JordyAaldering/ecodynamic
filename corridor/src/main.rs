@@ -25,7 +25,7 @@ fn handle_client(mut stream: UnixStream, letterbox_size: usize) -> io::Result<()
 
     let mut tasks = ApplicationContext::new(
         letterbox_size,
-        || CorridorController::new(capabilities.max_threads),
+        |_| CorridorController::new(capabilities.max_threads),
     );
 
     loop {

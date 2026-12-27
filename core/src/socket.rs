@@ -72,3 +72,23 @@ where
     serde_json::to_writer(&mut *stream, message).map_err(io::Error::other)?;
     stream.write_all(b"\n")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read_request(json: &str) -> Request {
+        let (mut client, server) = UnixStream::pair().unwrap();
+        writeln!(client, "{json}").unwrap();
+        match read(&mut BufReader::new(server)).unwrap() {
+            Response::Request(request) => request,
+            _ => panic!("expected a request"),
+        }
+    }
+
+    #[test]
+    fn request_variants_are_optional() {
+        assert_eq!(read_request(r#"{"task_id":1,"variants":[7,42]}"#).variants, [7, 42]);
+        assert!(read_request(r#"{"task_id":1}"#).variants.is_empty());
+    }
+}

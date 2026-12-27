@@ -269,6 +269,45 @@ mod tests {
     }
 
     #[test]
+    fn each_task_uses_the_variants_of_its_request() {
+        let config = GeneticConfig::parse_from(["test"]);
+        let app = Properties { pid: 0, max_threads: 8 };
+        let env = HardwareCapabilities {
+            core_count: 8,
+            thread_count: 8,
+            max_power_uw: 125_000_000,
+            min_power_frac: 0.1,
+            max_power_frac: 1.0,
+            do_thread_control: false,
+            do_pinning_control: false,
+            do_power_control: true,
+            do_variant_control: true,
+        };
+        let mut tasks = ApplicationContext::new(4, |request: &Request| {
+            GeneticController::new(4, &config, &app, &env, request.variants.clone())
+        });
+
+        for (task_id, variants, expected) in [
+            (1, vec![7, 42], [7, 42, 7, 42]),
+            (2, vec![5], [5; 4]),
+            (3, vec![], [0; 4]),
+        ] {
+            let request = Request { task_id, variants, problem_size: None };
+            let actual = [(); 4].map(|_| {
+                let demand = tasks.request(&request);
+                // Stay within the first generation, whose variants are deterministic
+                let (index, controller) = tasks.current(&request);
+                assert_eq!(controller.request(index).variant, demand.variant);
+                if index < 3 {
+                    tasks.push(Sample { task_id, ..sample(1.0) });
+                }
+                demand.variant
+            });
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
     fn immigrates_only_after_a_shift() {
         let (_, stable) = run(20, &[], 20, |_, _| 1.0);
         assert_eq!(stable, 0);

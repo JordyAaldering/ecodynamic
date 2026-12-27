@@ -28,7 +28,7 @@ fn handle_client(mut stream: UnixStream, idle_power: f32, letterbox_size: usize)
 
     let mut tasks = ApplicationContext::new(
         letterbox_size,
-        || DeltaController::new(capabilities.max_threads),
+        |_| DeltaController::new(capabilities.max_threads),
     );
 
     loop {

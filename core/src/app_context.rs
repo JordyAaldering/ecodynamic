@@ -10,7 +10,7 @@ use crate::{Controller, Letterbox};
 pub struct ApplicationContext<C, F>
 where
     C: Controller,
-    F: Fn() -> C,
+    F: Fn(&Request) -> C,
 {
     letterbox_size: usize,
     build_controller: F,
@@ -20,8 +20,10 @@ where
 impl<C, F> ApplicationContext<C, F>
 where
     C: Controller,
-    F: Fn() -> C,
+    F: Fn(&Request) -> C,
 {
+    /// The controller of a task is built from the first request for that task.
+    /// Later requests for the same task do not rebuild it, even if e.g. their variants differ.
     pub fn new(letterbox_size: usize, build_controller: F) -> Self {
         Self {
             letterbox_size,
@@ -40,7 +42,7 @@ where
             .or_insert_with(|| {
                 log::debug!("Instantiating task {}", request.task_id);
                 let letterbox = Letterbox::new(self.letterbox_size);
-                let controller = (self.build_controller)();
+                let controller = (self.build_controller)(request);
                 (letterbox, controller)
             });
         let index = letterbox.len();

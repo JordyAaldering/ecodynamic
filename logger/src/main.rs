@@ -49,7 +49,7 @@ fn handle_client(mut stream: UnixStream, out: &Path) -> io::Result<()> {
 
     let mut tasks = ApplicationContext::new(
         1,
-        || FixedController::new(capabilities.max_threads),
+        |_| FixedController::new(capabilities.max_threads),
     );
 
     loop {
