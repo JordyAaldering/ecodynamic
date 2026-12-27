@@ -1,397 +1,294 @@
-use clap::Parser;
 use ecodynamic_api::*;
 use ecodynamic_core::*;
 
-use crate::*;
+use crate::chromosome::Chromosome;
+use crate::shift::{detect_shift, relative_score_spread};
+use crate::space::SearchSpace;
+use crate::{GeneticConfig, HardwareCapabilities};
 
 pub struct GeneticController<'a> {
+    space: SearchSpace,
     population: Vec<Chromosome>,
     immigration_cooldown: usize,
     sort_descending: bool,
     effective_survival_rate: f32,
     effective_mutation_rate: f32,
     config: &'a GeneticConfig,
-    app: &'a Properties,
-    env: &'a HardwareCapabilities,
-    variants: Vec<i32>,
+    hw_threads: u16,
     // Debugging metadata
     pub generation: usize,
     pub immigration_was_triggered: bool,
 }
 
-#[derive(Clone, Debug, Parser)]
-pub struct GeneticConfig {
-    /// Describes the importance of optimising for energy efficiency over runtime performance.
-    /// A value of 1 means that only energy efficiency is optimised for, while
-    /// a value of 0 means that only runtime performance is optimised for.
-    #[clap(short('a'), long, default_value_t = 0.9)]
-    pub energy_preference: f32,
-
-    /// Enable nudging of chromosomes towards secondary preferences, such as core sharing and power limit proportional to energy preference.
-    #[arg(long("nudge"))]
-    pub do_nudging: bool,
-    /// Upper bound on the influence secondary preferences ("nudges") may have
-    /// on a chromosome's score, expressed as a fraction of that score.
-    ///
-    /// Nudges are applied multiplicatively rather than as a fixed offset, so they can only ever
-    /// re-order chromosomes whose raw scores already fall within this fraction of one another;
-    /// they can never override a clearly better scoring chromosome.
-    /// The effective nudge is additionally capped by [GeneticConfig::nudge_relative_cap] so a fixed
-    /// percentage doesn't dominate on flat score landscapes or become irrelevant on steep ones.
-    ///
-    /// Range: [0,1]
-    #[arg(long, default_value_t = 0.05)]
-    pub nudge_strength: f32,
-    /// Caps the effective nudge strength to this fraction of the current generation's own
-    /// relative score spread. This keeps nudges proportional to how much the scores actually
-    /// vary this generation, rather than always applying the full [GeneticConfig::nudge_strength].
-    ///
-    /// Range: [0,1]
-    #[arg(long, default_value_t = 0.5)]
-    pub nudge_relative_cap: f32,
-
-    /// By default, the first chromosomes will have low thread counts and power limits,
-    /// and the last chromosomes will have high thread counts and power limits.
-    /// Setting this value to true reverses this order.
-    #[arg(long)]
-    pub initial_population_descending: bool,
-
-    /// Genetic algorithm survival rate. Controls the fraction of the population that
-    /// survives into the next generation as elite individuals.
-    ///
-    /// Range: (0,1]
-    #[arg(long, default_value_t = 0.15)]
-    pub survival_rate: f32,
-    /// Survival rate decay factor. After each generation, the effective survival rate
-    /// is multiplied by this factor. A decay of 0 means that no decay occurs. A decay
-    /// of 0.5 means that after every generation, the effective survival rate is halved.
-    /// This allows faster convergence when there is a wide range of good configurations,
-    /// which would otherwise cause high variability in the selected chromosomes.
-    ///
-    /// Range: [0,1]
-    #[arg(long, default_value_t = 0.01)]
-    pub survival_rate_decay: f32,
-
-    /// Mutation strength: maximum magnitude of a random perturbation applied to each gene.
-    ///
-    /// Range: (0,1]
-    #[arg(long, default_value_t = 0.01)]
-    pub mutation_strength: f32,
-    /// Mutation rate: probability that a child chromosome is mutated after crossover.
-    ///
-    /// Range: (0,1]
-    #[arg(long, default_value_t = 0.3)]
-    pub mutation_rate: f32,
-    /// Mutation rate decay factor. After each generation, the effective mutation rate
-    /// is multiplied by this factor. A decay of 0 means that no decay occurs. A decay
-    /// of 0.5 means that after every generation, the effective mutation rate is halved.
-    /// This allows aggressive exploration early on and fine-tuning as the population converges.
-    ///
-    /// Range: [0,1]
-    #[arg(long, default_value_t = 0.3)]
-    pub mutation_rate_decay: f32,
-    /// Minimum mutation rate after decay. The effective mutation rate will never drop below this.
-    ///
-    /// Range: (0,1]
-    #[arg(long, default_value_t = 0.01)]
-    pub mutation_rate_min: f32,
-
-    /// Immigration can result in very poor chromosomes and might thus be very costly. We want to
-    /// avoid immigration to occur in every evolution step. Setting the value to less than
-    /// 1 / population_size ensures this.
-    ///
-    /// Range: (0,1]
-    #[arg(long, default_value_t = 1.0)]
-    pub immigration_rate: f32,
-    /// Minimum median relative score change required to trigger immigration.
-    #[arg(long, default_value_t = 0.075)]
-    pub immigration_change_threshold: f32,
-    /// Minimum robust z-like score required to trigger immigration.
-    /// This is the ratio of median change to MAD (median absolute deviation).
-    /// Higher values require more consistent shifts across chromosomes, filtering
-    /// out random noise while still detecting genuine workload changes.
-    #[arg(long, default_value_t = 10.0)]
-    pub immigration_robustness_threshold: f32,
-    /// Minimum number of comparable chromosomes needed before trigger detection is active.
-    ///
-    /// Although it may seem unlikely that 5 of the 20 chromosomes have similar scores, as
-    /// chromosomes initially spread the configuration space, note that as the controller
-    /// converges, chromosomes will start to cluster together, resulting in similar scores.
-    /// Thus, this happens to produce exactly the behaviour we want: before convergence immigration
-    /// is unlikely to trigger, which is good because we have no way of telling whether score
-    /// changes are due to workload shifts or just the exploration process. After convergence
-    /// chromosomes are more similar, and score changes are more likely to be due to workload shifts.
-    #[arg(long, default_value_t = 5)]
-    pub immigration_min_matched_scores: usize,
-    /// Maximum allowed per-parameter change when reusing a previous score.
-    #[arg(long, default_value_t = 0.03)]
-    pub immigration_similarity_threshold: f32,
-    /// Number of generations to wait before allowing immigration to trigger again.
-    #[arg(long, default_value_t = 3)]
-    pub immigration_cooldown_generations: usize,
-}
-
 impl<'a> Controller for GeneticController<'a> {
     fn request(&self, index: usize) -> Demand {
-        debug_assert!(index < self.population.len());
-        let chromosome = &self.population[index];
-        chromosome.get_demand(self.app, self.env)
+        self.population[index].genome.demand()
     }
 
     fn evolve(&mut self, samples: Vec<Sample>) {
-        let scores = self.score(samples);
+        debug_assert_eq!(samples.len(), self.population.len());
+        let scores: Vec<f32> = samples.iter()
+            .map(|sample| sample.score(self.config.energy_preference))
+            .collect();
 
         self.generation += 1;
-        self.immigration_was_triggered = false;
+        self.log_scores(&scores);
 
-        let GeneticConfig {
-            survival_rate,
-            survival_rate_decay,
-            immigration_rate,
-            immigration_change_threshold,
-            immigration_cooldown_generations,
-            immigration_min_matched_scores,
-            immigration_robustness_threshold,
-            mutation_rate,
-            mutation_rate_decay,
-            mutation_rate_min,
-            ..
-        } = *self.config;
+        self.immigration_was_triggered = self.should_immigrate(&scores);
+        self.record_scores(&scores);
+        self.rank(&scores);
 
-        let population_size = self.population.len();
-
-        log::debug!("Generation {}: best_score={:.4}, worst_score={:.4}, median_score={:.4}",
-            self.generation,
-            scores.iter().cloned().reduce(f32::min).unwrap_or(0.0),
-            scores.iter().cloned().reduce(f32::max).unwrap_or(0.0),
-            {
-                let mut s = scores.clone();
-                s.sort_by(f32::total_cmp);
-                s[s.len() / 2]
-            }
-        );
-
-        let change_detected = update_prev_scores_and_check_for_shift(
-            &mut self.population,
-            &scores,
-            immigration_change_threshold,
-            immigration_robustness_threshold,
-            immigration_min_matched_scores,
-        );
-
-        // Ensure at least 1 survivor to avoid empty range panic in crossover selection.
-        let survival_count = {
-            let survival_count = population_size as f32 * self.effective_survival_rate;
-            let survival_remainder = survival_count.fract();
-            let mut survival_count = survival_count.floor() as usize;
-            if rand::random_bool(survival_remainder as f64) {
-                survival_count += 1;
-            }
-            survival_count.max(1)
+        let num_survivors = self.num_survivors();
+        let num_immigrants = if self.immigration_was_triggered {
+            log::debug!("Generation {}: immigration triggered", self.generation);
+            self.reset_rates();
+            self.num_immigrants()
+        } else {
+            0
         };
 
-        let immigration_start = {
-            let do_immigration = if self.immigration_cooldown > 0 {
-                self.immigration_cooldown -= 1;
-                false
-            } else if change_detected {
-                self.immigration_cooldown = immigration_cooldown_generations;
-                true
-            } else {
-                false
-            };
-
-            if do_immigration {
-                self.immigration_was_triggered = true;
-                log::debug!("Generation {}: immigration triggered, replacing population with spread individuals", self.generation);
-
-                self.effective_survival_rate = survival_rate;
-                self.effective_mutation_rate = mutation_rate;
-
-                // When immigration rate is less than 1 / population_size, we use a random
-                // chance based on the remainder to ensure immigration can still occur.
-                let immigration_count = population_size as f32 * immigration_rate;
-                let immigration_remainder = immigration_count.fract();
-                let mut immigration_count = immigration_count.floor() as usize;
-                if rand::random_bool(immigration_remainder as f64) {
-                    immigration_count += 1;
-                }
-
-                // If survival_rate + immigration_rate > 1.0, there is some overlap between the two.
-                // We decide to favor immigration over survival, meaning that fewer than survival_count chromosomes may survive.
-                // To favor survival instead, max by survival_count instead of 0.
-                (population_size - immigration_count).max(0)
-            } else {
-                population_size
-            }
-        };
-
-        if self.config.do_nudging {
-            // Cap the nudge strength to a fraction of this generation's own relative score spread
-            let effective_nudge_strength = self.config.nudge_strength
-                .min(relative_score_spread(&scores) * self.config.nudge_relative_cap);
-
-            let nudged_scores: Vec<f32> = self.population.iter()
-                .zip(&scores)
-                .map(|(chromosome, &score)| chromosome.nudged_score(score, effective_nudge_strength, self.env.thread_count, self.config.energy_preference))
-                .collect();
-
-            sort_population_by_score(&mut self.population, nudged_scores);
-        } else {
-            sort_population_by_score(&mut self.population, scores);
-        }
-
-        // Replace chromosomes by children of the best performing chromosomes
-        for i in survival_count..immigration_start {
-            let parent1 = &self.population[rand::random_range(0..survival_count)];
-            let parent2 = &self.population[rand::random_range(0..survival_count)];
-            let mut child = parent1.crossover(parent2, self.config.immigration_similarity_threshold);
-            if rand::random_bool(self.effective_mutation_rate as f64) {
-                child.mutate(self.effective_mutation_rate, self.config.immigration_similarity_threshold);
-            }
-
-            self.population[i] = child;
-        }
-
-        // Decay rates for next generation
-        self.effective_survival_rate = (self.effective_survival_rate * (1.0 - survival_rate_decay)).max(0.0);
-        self.effective_mutation_rate = (self.effective_mutation_rate * (1.0 - mutation_rate_decay)).max(mutation_rate_min);
-        log::debug!("Generation {}: survival rate={:.3}, mutation rate={:.3}",
-            self.generation, self.effective_survival_rate, self.effective_mutation_rate);
-
-        // Fill remaining chromosomes by immigration
-        let immigration_count = population_size.saturating_sub(immigration_start);
-        for (offset, i) in (immigration_start..population_size).enumerate() {
-            self.population[i] = Chromosome::immigrate(self.app, self.env, &self.variants, offset, immigration_count);
-        }
-
-        // To minimise changes in the runtime we sort by the recommended power limit
-        // and we oscillate between an increasing and decreasing order.
-        if self.sort_descending {
-            self.population.sort_by(|a, b| b.partial_cmp(a).unwrap());
-        } else {
-            self.population.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        }
-        self.sort_descending = !self.sort_descending;
+        self.breed(num_survivors, num_immigrants);
+        self.immigrate(num_immigrants);
+        self.decay_rates();
+        self.order();
         log::trace!("Evolve: {:?}", self.population);
     }
 }
 
 impl<'a> GeneticController<'a> {
-    /// Instead of randomly initialized values, use an even spread over valid thread
-    /// counts and power limits to reduce duplication and increase the chances of
-    /// finding an optimum immediately.
-    pub fn new(letterbox_size: usize, config: &'a GeneticConfig, app: &'a Properties, env: &'a HardwareCapabilities, variants: Vec<i32>) -> Self {
-        let population = (0..letterbox_size)
-            .map(|mut i| {
-                if config.initial_population_descending {
-                    i = letterbox_size - i - 1;
-                }
+    /// Instead of randomly initialized values, use an even spread over valid configurations to
+    /// reduce duplication and increase the chances of finding an optimum immediately.
+    pub fn new(letterbox_size: usize, config: &'a GeneticConfig, app: &Properties, env: &HardwareCapabilities, variants: Vec<i32>) -> Self {
+        let space = SearchSpace::new(app, env, variants);
 
-                let t = i as f32 / (letterbox_size - 1) as f32;
-                Chromosome::lerp(app, env, &variants, t)
-            })
+        let mut population: Vec<_> = (0..letterbox_size)
+            .map(|i| Chromosome::new(space.spread(i, letterbox_size)))
             .collect();
-
+        if config.initial_population_descending {
+            population.reverse();
+        }
         log::trace!("Init: {:?}", population);
 
         Self {
+            space,
             population,
             immigration_cooldown: config.immigration_cooldown_generations,
             sort_descending: !config.initial_population_descending,
             effective_survival_rate: config.survival_rate,
             effective_mutation_rate: config.mutation_rate,
             config,
-            app,
-            env,
-            variants,
+            hw_threads: env.thread_count,
             generation: 0,
             immigration_was_triggered: false,
         }
     }
 
+    /// Store the number of threads in use by other tasks while the given chromosome is sampled.
     pub fn store_state(&mut self, index: usize, thread_utilization: u16) {
-        debug_assert!(index < self.population.len());
-        let chromosome = &mut self.population[index];
-        chromosome.store_state(thread_utilization);
+        self.population[index].utilization = thread_utilization;
     }
 
-    fn score(&self, samples: Vec<Sample>) -> Vec<f32> {
-        let alpha = self.config.energy_preference;
-        samples.into_iter().map(|s| s.score(alpha)).collect()
-    }
-}
-
-fn sort_population_by_score(population: &mut Vec<Chromosome>, scores: Vec<f32>) {
-    let mut combined: Vec<_> = population.drain(..).zip(scores).collect();
-    combined.sort_unstable_by(|(_, a), (_, b)| a.total_cmp(b));
-    *population = combined.into_iter().map(|(c, _)| c).collect();
-}
-
-/// Detect whether program behaviour shifted between generations.
-///
-/// We compare only chromosomes with a valid `prev_score`, so the score change is
-/// meaningful. Heavily mutated chromosomes are ignored to avoid confusing workload
-/// drift with unrelated configuration changes.
-/// For each comparable chromosome, we compute the relative score change and take
-/// the median. We also compute the median absolute deviation (MAD) of those changes.
-/// Immigration triggers only when the median change is large enough and clearly
-/// exceeds the spread of the paired deltas.
-/// The goal is to answer a local question: did the workload change since the last
-/// time these comparable configurations were observed? That keeps the logic simple
-/// and avoids state that must be carried across many generations.
-fn update_prev_scores_and_check_for_shift(
-    population: &mut [Chromosome],
-    scores: &[f32],
-    change_threshold: f32,
-    robustness_threshold: f32,
-    min_matched_scores: usize,
-) -> bool {
-    debug_assert_eq!(population.len(), scores.len());
-
-    let mut deltas = Vec::with_capacity(scores.len());
-
-    for (chromosome, &score) in population.iter_mut().zip(scores.iter()) {
-        if let Some(prev_score) = chromosome.prev_score {
-            // Use a relative change metric to normalize across tasks with different absolute scales.
-            let ratio = score / (prev_score + f32::EPSILON);
-            deltas.push((ratio - 1.0).abs());
+    /// Whether the workload shifted, unless immigration already occurred recently.
+    fn should_immigrate(&mut self, scores: &[f32]) -> bool {
+        if self.immigration_cooldown > 0 {
+            self.immigration_cooldown -= 1;
+            return false;
         }
-        chromosome.prev_score = Some(score);
+
+        let comparable = self.population.iter()
+            .zip(scores)
+            .filter_map(|(chromosome, &score)| Some((chromosome.prev_score?, score)));
+        let shifted = detect_shift(comparable, self.config);
+        if shifted {
+            self.immigration_cooldown = self.config.immigration_cooldown_generations;
+        }
+        shifted
     }
 
-    log::debug!("Shift detection: {} comparable chromosomes", deltas.len());
-    if deltas.len() < min_matched_scores {
-        return false;
+    fn record_scores(&mut self, scores: &[f32]) {
+        for (chromosome, &score) in self.population.iter_mut().zip(scores) {
+            chromosome.prev_score = Some(score);
+        }
     }
 
-    let median_delta = median(&mut deltas);
-    log::trace!("Shift detection: delta={:.3}, threshold={:.3}", median_delta, change_threshold);
-    if median_delta < change_threshold {
-        return false;
+    /// Sort the population from best to worst score.
+    fn rank(&mut self, scores: &[f32]) {
+        let nudge_strength = if self.config.do_nudging {
+            // Cap the nudge strength to a fraction of this generation's own relative score spread
+            self.config.nudge_strength.min(relative_score_spread(scores) * self.config.nudge_relative_cap)
+        } else {
+            0.0
+        };
+
+        let mut ranked: Vec<_> = self.population.drain(..)
+            .zip(scores)
+            .map(|(chromosome, &score)| {
+                let alignment = self.space.alignment(
+                    &chromosome.genome,
+                    chromosome.utilization,
+                    self.hw_threads,
+                    self.config.energy_preference,
+                );
+                (score * (1.0 - alignment * nudge_strength), chromosome)
+            })
+            .collect();
+        ranked.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+        self.population = ranked.into_iter().map(|(_, chromosome)| chromosome).collect();
     }
 
-    let mut deviations: Vec<_> = deltas.into_iter().map(|delta| (delta - median_delta).abs()).collect();
-    let mad = median(&mut deviations);
-    let ratio = median_delta / (mad + f32::EPSILON);
-    if ratio >= robustness_threshold {
-        log::debug!("Shift detected: change={:.2}%, robustness={:.2}", median_delta * 100.0, ratio);
-        true
-    } else {
-        false
+    /// There is always at least one survivor, as we need parents to breed from.
+    fn num_survivors(&self) -> usize {
+        let size = self.population.len();
+        round_randomly(size as f32 * self.effective_survival_rate).clamp(1, size)
+    }
+
+    fn num_immigrants(&self) -> usize {
+        let size = self.population.len();
+        round_randomly(size as f32 * self.config.immigration_rate).min(size)
+    }
+
+    /// Replace everything between the survivors and the immigrants by children of the survivors.
+    ///
+    /// If the survivors and immigrants overlap, immigrants take precedence.
+    fn breed(&mut self, num_survivors: usize, num_immigrants: usize) {
+        let end = self.population.len() - num_immigrants;
+        for i in num_survivors..end {
+            let mutate = rand::random_bool(self.effective_mutation_rate as f64);
+            // The rate doubles as the strength, so mutations become both rarer and smaller over time.
+            self.population[i] = Chromosome::breed(
+                &self.space,
+                &self.population[rand::random_range(0..num_survivors)],
+                &self.population[rand::random_range(0..num_survivors)],
+                mutate.then_some(self.effective_mutation_rate),
+                self.config.immigration_similarity_threshold,
+            );
+        }
+    }
+
+    /// Replace the last chromosomes by an even spread over the search space, or by random
+    /// chromosomes if there are too few for a meaningful spread.
+    fn immigrate(&mut self, count: usize) {
+        let start = self.population.len() - count;
+        for (i, chromosome) in self.population[start..].iter_mut().enumerate() {
+            let genome = if count <= 3 {
+                self.space.random()
+            } else {
+                self.space.spread(i, count)
+            };
+            *chromosome = Chromosome::new(genome);
+        }
+    }
+
+    /// Restart exploration.
+    fn reset_rates(&mut self) {
+        self.effective_survival_rate = self.config.survival_rate;
+        self.effective_mutation_rate = self.config.mutation_rate;
+    }
+
+    fn decay_rates(&mut self) {
+        let config = self.config;
+        self.effective_survival_rate *= 1.0 - config.survival_rate_decay;
+        self.effective_mutation_rate = (self.effective_mutation_rate * (1.0 - config.mutation_rate_decay))
+            .max(config.mutation_rate_min);
+        log::debug!("Generation {}: survival rate={:.3}, mutation rate={:.3}",
+            self.generation, self.effective_survival_rate, self.effective_mutation_rate);
+    }
+
+    /// To minimise changes in the runtime we sort by the recommended power limit
+    /// and we oscillate between an increasing and decreasing order.
+    fn order(&mut self) {
+        let descending = self.sort_descending;
+        self.population.sort_by(|a, b| {
+            let ordering = a.genome.powercap.total_cmp(&b.genome.powercap);
+            if descending { ordering.reverse() } else { ordering }
+        });
+        self.sort_descending = !descending;
+    }
+
+    fn log_scores(&self, scores: &[f32]) {
+        if log::log_enabled!(log::Level::Debug) {
+            let mut sorted = scores.to_vec();
+            let median = median(&mut sorted);
+            log::debug!("Generation {}: best_score={:.4}, worst_score={:.4}, median_score={:.4}",
+                self.generation, sorted[0], sorted[sorted.len() - 1], median);
+        }
     }
 }
 
-/// Median absolute deviation of the scores relative to their median, i.e. a measure of
-/// how spread out this generation's scores are, independent of their absolute magnitude.
-fn relative_score_spread(xs: &[f32]) -> f32 {
-    let median_score = median(&mut xs.to_vec());
-    if median_score.abs() < f32::EPSILON {
-        return 0.0;
+/// Round up or down at random, such that the result equals `x` on average.
+///
+/// This ensures that rates smaller than `1 / population_size` still have an effect.
+fn round_randomly(x: f32) -> usize {
+    x.floor() as usize + rand::random_bool(x.fract() as f64) as usize
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::*;
+
+    fn sample(energy: f32) -> Sample {
+        Sample { task_id: 0, energy, runtime: 1.0, usertime: None }
     }
 
-    let mut relative_devs: Vec<f32> = xs.iter()
-        .map(|&s| (s - median_score).abs() / median_score)
-        .collect();
-    median(&mut relative_devs)
+    /// Run with every control enabled, and return the most recent generation of demands.
+    fn run(size: usize, args: &[&str], generations: usize, cost: impl Fn(usize, &Demand) -> f32) -> (Vec<Demand>, usize) {
+        let config = GeneticConfig::parse_from([&["test"], args].concat());
+        let app = Properties { pid: 0, max_threads: 8 };
+        let env = HardwareCapabilities {
+            core_count: 8,
+            thread_count: 8,
+            max_power_uw: 125_000_000,
+            min_power_frac: 0.1,
+            max_power_frac: 1.0,
+            do_thread_control: true,
+            do_pinning_control: true,
+            do_power_control: true,
+            do_variant_control: true,
+        };
+
+        let mut controller = GeneticController::new(size, &config, &app, &env, vec![10, 20, 30]);
+        let mut immigrations = 0;
+        for generation in 0..generations {
+            let samples = (0..size).map(|i| sample(cost(generation, &controller.request(i)))).collect();
+            controller.evolve(samples);
+            assert_eq!(controller.population.len(), size);
+            immigrations += controller.immigration_was_triggered as usize;
+        }
+        ((0..size).map(|i| controller.request(i)).collect(), immigrations)
+    }
+
+    #[test]
+    fn finds_the_best_variant() {
+        for best in [10, 20, 30] {
+            let (demands, _) = run(20, &[], 20, |_, demand| if demand.variant == best { 1.0 } else { 10.0 });
+            let count = demands.iter().filter(|demand| demand.variant == best).count();
+            assert!(count >= 15, "only {count} of 20 chose variant {best}");
+        }
+    }
+
+    #[test]
+    fn immigrates_only_after_a_shift() {
+        let (_, stable) = run(20, &[], 20, |_, _| 1.0);
+        assert_eq!(stable, 0);
+        let (_, shifted) = run(20, &[], 20, |generation, _| if generation < 15 { 1.0 } else { 2.0 });
+        assert_eq!(shifted, 1);
+    }
+
+    #[test]
+    fn supports_extreme_configurations() {
+        let shifting = |generation: usize, _: &Demand| if generation % 5 < 3 { 1.0 } else { 2.0 };
+        for size in [1, 2, 3, 20] {
+            for rate in ["0.01", "0.5", "1.0"] {
+                run(size, &["--nudge", "--survival-rate", rate, "--immigration-rate", rate, "--immigration-min-matched-scores", "1"], 50, shifting);
+            }
+        }
+    }
+
+    #[test]
+    fn random_rounding_is_exact_on_integers() {
+        assert_eq!(round_randomly(3.0), 3);
+        assert!((3..=4).contains(&round_randomly(3.5)));
+    }
 }

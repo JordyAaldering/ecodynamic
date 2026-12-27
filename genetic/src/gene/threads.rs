@@ -1,82 +1,67 @@
-use crate::Gene;
+use ecodynamic_core::lerp;
 
-use ecodynamic_core::*;
+use super::{Gene, fraction};
 
-#[derive(Debug)]
-pub struct ThreadCount {
-    pub num_threads: u16,
-    pub max_threads: u16,
-    /// The number of threads that are already being used by other processes on the
-    /// system at the time this chromosome was sampled. This is used to calculate the
-    /// alignment of this chromosome with the system's current thread utilization.
-    pub utilization: Option<u16>,
+/// Number of threads, between `min` and `max` (inclusive).
+#[derive(Clone, Debug)]
+pub struct Threads {
+    min: u16,
+    max: u16,
 }
 
-impl ThreadCount {
-    pub fn rand(max_threads: u16) -> Self {
-        Self {
-            num_threads: rand::random_range(1..=max_threads),
-            max_threads,
-            utilization: None,
+impl Threads {
+    pub fn new(min: u16, max: u16) -> Self {
+        assert!(min <= max, "invalid thread range: {min}..={max}");
+        Self { min, max }
+    }
+
+    pub fn fixed(value: u16) -> Self {
+        Self::new(value, value)
+    }
+
+    pub fn is_fixed(&self) -> bool {
+        self.min == self.max
+    }
+
+    /// How well this thread count avoids oversubscribing the system, in [0,1].
+    ///
+    /// `utilization` is the number of threads already in use by other tasks.
+    pub fn alignment(&self, num_threads: u16, utilization: u16, hw_threads: u16) -> f32 {
+        if self.is_fixed() {
+            return 1.0;
         }
-    }
-
-    pub fn lerp(max_threads: u16, t: f32) -> Self {
-        Self {
-            num_threads: lerp(1.0, max_threads as f32, t).round() as u16,
-            max_threads,
-            utilization: None,
-        }
-    }
-
-    pub fn get_num_threads(&self) -> u16 {
-        self.num_threads
-    }
-
-    pub fn set_utilization(&mut self, utilization: u16) {
-        self.utilization = Some(utilization);
-    }
-
-    pub fn alignment(&self, hw_available_threads: u16) -> f32 {
-        let total_threads = self.num_threads + self.utilization.unwrap();
-        if total_threads <= hw_available_threads {
-            1.0
-        } else {
-            let oversubscription = total_threads - hw_available_threads;
-            1.0 - (oversubscription as f32 / hw_available_threads as f32).clamp(0.0, 1.0)
-        }
+        let total = num_threads.saturating_add(utilization);
+        let oversubscription = total.saturating_sub(hw_threads);
+        1.0 - (oversubscription as f32 / hw_threads as f32).min(1.0)
     }
 }
 
-impl Gene for ThreadCount {
-    fn crossover(&self, other: &Self, t: f32) -> Self {
-        let num_threads = (self.num_threads as f32 * t + other.num_threads as f32 * (1.0 - t)).round() as u16;
-        Self { num_threads, max_threads: self.max_threads, utilization: None }
+impl Gene for Threads {
+    type Value = u16;
+
+    fn random(&self) -> u16 {
+        rand::random_range(self.min..=self.max)
     }
 
-    fn mutate(&mut self, strength: f32) -> f32 {
-        if rand::random_bool(strength as f64) {
-            self.num_threads = if rand::random_bool(0.5) { self.num_threads.saturating_sub(1) } else { self.num_threads.saturating_add(1) };
-            self.num_threads = self.num_threads.clamp(1, self.max_threads);
-            1.0
-        } else {
-            0.0
+    fn spread(&self, index: usize, count: usize) -> u16 {
+        lerp(self.min as f32, self.max as f32, fraction(index, count)).round() as u16
+    }
+
+    fn crossover(&self, a: u16, b: u16, weight: f32) -> u16 {
+        lerp(b as f32, a as f32, weight).round() as u16
+    }
+
+    /// Add or remove a single thread, with probability `strength`.
+    fn mutate(&self, value: u16, strength: f32) -> u16 {
+        if !rand::random_bool(strength as f64) {
+            return value;
         }
+        let mutated = if rand::random() { value.saturating_add(1) } else { value.saturating_sub(1) };
+        mutated.clamp(self.min, self.max)
     }
 
-    fn distance(&self, other: &Self) -> f32 {
-        if self.num_threads == other.num_threads { 0.0 } else { 1.0 }
-    }
-}
-
-impl PartialEq for ThreadCount {
-    fn eq(&self, other: &Self) -> bool {
-        self.num_threads == other.num_threads
-    }
-}
-
-impl PartialOrd for ThreadCount {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        self.num_threads.partial_cmp(&other.num_threads)
+    /// Scores of different thread counts are never comparable, no matter how close they are.
+    fn distance(&self, a: u16, b: u16) -> f32 {
+        if a == b { 0.0 } else { 1.0 }
     }
 }

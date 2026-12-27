@@ -11,6 +11,7 @@ Either from the console, or in a `.env` file in the current working directory.
 - `DO_THREAD_CONTROL` Enable thread count control. (_default=false_)
 - `DO_PINNING_CONTROL` Enable thread placement control. (_default=false_)
 - `DO_POWER_CONTROL` Enable power limiting control. (_default=false_)
+- `DO_VARIANT_CONTROL` Enable variant selection control. (_default=false_)
 
 For example:
 

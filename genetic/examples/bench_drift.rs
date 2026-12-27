@@ -200,9 +200,9 @@ fn main() {
 
     println!("Monotonic Drift Benchmark: Gradual Workload Shift Tracking");
     println!("===========================================================");
-    println!("Configuration: pop={}, sr={}, mr={}, ms={}, decay={}, e_pref={}",
+    println!("Configuration: pop={}, sr={}, mr={}, decay={}, e_pref={}",
         letterbox_size, config.survival_rate, config.mutation_rate,
-        config.mutation_strength, config.mutation_rate_decay, config.energy_preference);
+        config.mutation_rate_decay, config.energy_preference);
     println!("Iterations per run: {}, Runs per case: {}", NUM_ITERATIONS, runs);
     println!();
     println!("┌─────────────────────────────────┬──────────────┬──────────────┬──────────────┐");

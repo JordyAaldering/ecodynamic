@@ -1,9 +1,11 @@
 mod capabilities;
-mod controller;
 mod chromosome;
+mod config;
+mod controller;
 mod gene;
+mod shift;
+mod space;
 
 pub use capabilities::HardwareCapabilities;
-pub use controller::{GeneticController, GeneticConfig};
-use chromosome::Chromosome;
-use gene::*;
+pub use config::GeneticConfig;
+pub use controller::GeneticController;

@@ -164,9 +164,9 @@ fn main() {
 
     println!("Stability Benchmark: False Positive Immigration Detection");
     println!("=========================================================");
-    println!("Configuration: pop={}, sr={}, mr={}, ms={}, e_pref={}",
+    println!("Configuration: pop={}, sr={}, mr={}, e_pref={}",
         letterbox_size, config.survival_rate, config.mutation_rate,
-        config.mutation_strength, config.energy_preference);
+        config.energy_preference);
     println!("Iterations per run: {}, Runs per case: {}", NUM_ITERATIONS, runs);
     println!();
     println!("┌─────────────────────────────────┬──────────────┬──────────────┬──────────────┐");

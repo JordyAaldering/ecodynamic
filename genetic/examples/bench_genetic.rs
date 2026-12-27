@@ -252,9 +252,9 @@ fn main() {
 
     println!("└─────────────────────────────────┴──────────┴──────────┴──────────┴──────────┴────────┘");
     println!();
-    println!("Configuration: pop={}, sr={}, mr={}, ms={}, e_pref={}",
+    println!("Configuration: pop={}, sr={}, mr={}, e_pref={}",
         letterbox_size, config.survival_rate, config.mutation_rate,
-        config.mutation_strength, config.energy_preference);
+        config.energy_preference);
     println!("Convergence: {}/{} within {:.2}% of optimal over {} runs (max {} iters)",
         CONVERGENCE_REQUIRED, CONVERGENCE_WINDOW, convergence_score_threshold * 100.0, BENCHMARK_RUNS, MAX_ITERATIONS);
 }

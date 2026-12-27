@@ -1,71 +1,61 @@
-use crate::Gene;
+use ecodynamic_core::lerp;
 
-use ecodynamic_core::*;
+use super::{Gene, fraction};
 
-#[derive(Debug)]
+/// Power limit as a fraction of the maximum power, between `min` and `max` (inclusive).
+#[derive(Clone, Debug)]
 pub struct Powercap {
-    pub powercap: f32,
-    pub min_power: f32,
-    pub max_power: f32,
+    min: f32,
+    max: f32,
 }
 
 impl Powercap {
-    pub fn rand(min_power: f32, max_power: f32) -> Self {
-        Self {
-            powercap: rand::random_range(min_power..=max_power),
-            min_power,
-            max_power,
-        }
+    pub fn new(min: f32, max: f32) -> Self {
+        assert!(0.0 <= min && min <= max && max <= 1.0, "invalid power range: {min}..={max}");
+        Self { min, max }
     }
 
-    pub fn lerp(min_power: f32, max_power: f32, t: f32) -> Self {
-        Self {
-            powercap: lerp(min_power, max_power, t),
-            min_power,
-            max_power,
-        }
+    pub fn fixed(value: f32) -> Self {
+        Self::new(value, value)
     }
 
-    pub fn get_powercap(&self) -> f32 {
-        self.powercap
+    pub fn is_fixed(&self) -> bool {
+        self.min == self.max
     }
 
-    /// How well this gene matches the secondary preference of a power limit proportional to `energy_preference`.
+    /// How close this power limit is to the limit suggested by the energy preference, in [0,1].
     ///
-    /// Prefer power limits proportional to (1 - energy_preference / 2)
-    /// So maximum power at runtime-oriented, and half power at energy-oriented
-    pub fn alignment(&self, energy_preference: f32) -> f32 {
-        let target_power = 1.0 - 0.5 * energy_preference;
-        1.0 - (self.powercap - target_power).abs().clamp(self.min_power, self.max_power)
+    /// Prefers maximum power when runtime-oriented, and half power when energy-oriented.
+    pub fn alignment(&self, powercap: f32, energy_preference: f32) -> f32 {
+        if self.is_fixed() {
+            return 1.0;
+        }
+        let target = 1.0 - 0.5 * energy_preference;
+        1.0 - (powercap - target).abs()
     }
 }
 
 impl Gene for Powercap {
-    fn crossover(&self, other: &Self, t: f32) -> Self {
-        let powercap = self.powercap * t + other.powercap * (1.0 - t);
-        Self { powercap, min_power: self.min_power, max_power: self.max_power }
+    type Value = f32;
+
+    fn random(&self) -> f32 {
+        rand::random_range(self.min..=self.max)
     }
 
-    fn mutate(&mut self, strength: f32) -> f32 {
-        let previous_powercap = self.powercap;
-        let delta = rand::random_range(-strength..=strength);
-        self.powercap = (self.powercap + delta).clamp(self.min_power, self.max_power);
-        (self.powercap - previous_powercap).abs()
+    fn spread(&self, index: usize, count: usize) -> f32 {
+        lerp(self.min, self.max, fraction(index, count))
     }
 
-    fn distance(&self, other: &Self) -> f32 {
-        (self.powercap - other.powercap).abs()
+    fn crossover(&self, a: f32, b: f32, weight: f32) -> f32 {
+        lerp(b, a, weight).clamp(self.min, self.max)
     }
-}
 
-impl PartialEq for Powercap {
-    fn eq(&self, other: &Self) -> bool {
-        self.powercap == other.powercap
+    /// Move the power limit up or down by at most `strength`.
+    fn mutate(&self, value: f32, strength: f32) -> f32 {
+        (value + rand::random_range(-strength..=strength)).clamp(self.min, self.max)
     }
-}
 
-impl PartialOrd for Powercap {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        self.powercap.partial_cmp(&other.powercap)
+    fn distance(&self, a: f32, b: f32) -> f32 {
+        (a - b).abs()
     }
 }

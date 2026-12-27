@@ -1,56 +1,36 @@
-mod pinning;
+mod choice;
 mod powercap;
 mod threads;
-mod variant;
 
-pub(crate) use pinning::PinningStrategy;
-pub(crate) use powercap::Powercap;
-pub(crate) use threads::ThreadCount;
-pub(crate) use variant::Variant;
+pub use choice::Choice;
+pub use powercap::Powercap;
+pub use threads::Threads;
 
+/// Describes the valid values of a single gene, and how to search through them.
+///
+/// Implementors hold only the bounds of the gene. The values themselves are plain data, stored in
+/// a [Genome](crate::space::Genome). A control that is disabled is a gene with one valid value.
 pub trait Gene {
-    fn crossover(&self, other: &Self, t: f32) -> Self;
+    type Value: Copy;
 
-    /// Randomly mutate this gene. Returns a value between 0
-    /// and 1 indicating how much the gene changed, where 0
-    /// means no change and 1 means a complete change.
-    fn mutate(&mut self, strength: f32) -> f32;
+    /// A uniformly random valid value.
+    fn random(&self) -> Self::Value;
 
-    /// Returns a value between 0 and 1 indicating how similar
-    /// this gene is to another gene, where 0 means identical
-    /// and 1 means completely different.
-    fn distance(&self, other: &Self) -> f32;
+    /// The value at position `index` when spreading `count` values evenly over all valid values.
+    fn spread(&self, index: usize, count: usize) -> Self::Value;
+
+    /// Combine two values, where `weight` in [0,1] is the influence of `a` over `b`.
+    fn crossover(&self, a: Self::Value, b: Self::Value, weight: f32) -> Self::Value;
+
+    /// Randomly perturb a value, where `strength` in [0,1] scales the size or likelihood of the change.
+    fn mutate(&self, value: Self::Value, strength: f32) -> Self::Value;
+
+    /// How different two values are, where 0 means identical and 1 means completely different.
+    fn distance(&self, a: Self::Value, b: Self::Value) -> f32;
 }
 
-impl<G: Gene> Gene for Option<G> {
-    fn crossover(&self, other: &Self, t: f32) -> Self {
-        debug_assert!(self.is_some() == other.is_some());
-        if let (Some(g1), Some(g2)) = (self, other) {
-            Some(g1.crossover(g2, t))
-        } else {
-            None
-        }
-    }
-
-    fn mutate(&mut self, strength: f32) -> f32 {
-        if let Some(gene) = self {
-            let d = gene.mutate(strength);
-            debug_assert!(d >= 0.0 && d <= 1.0);
-            d
-        } else {
-            0.0
-        }
-    }
-
-    fn distance(&self, other: &Self) -> f32 {
-        match (self, other) {
-            (Some(g1), Some(g2)) => {
-                let d = g1.distance(g2);
-                debug_assert!(d >= 0.0 && d <= 1.0);
-                d
-            }
-            (None, None) => 0.0,
-            _ => 1.0,
-        }
-    }
+/// Position of `index` in an even spread of `count` values, in [0,1].
+fn fraction(index: usize, count: usize) -> f32 {
+    debug_assert!(index < count);
+    if count <= 1 { 0.0 } else { index as f32 / (count - 1) as f32 }
 }
