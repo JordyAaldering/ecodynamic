@@ -18,6 +18,7 @@ pub fn task<'a>(connection: &'a mut Connection, label: &str) -> Task<'a> {
 pub struct Task<'a> {
     connection: &'a mut Connection,
     task: i32,
+    variants: Vec<i32>,
     start: Option<(Instant, Rapl)>,
 }
 
@@ -26,8 +27,34 @@ impl<'a> Task<'a> {
         Self {
             connection,
             task: hash_label(label),
+            variants: Vec::new(),
             start: None,
         }
+    }
+
+    /// Let the controller choose between multiple implementations of this task.
+    ///
+    /// The chosen variant is returned in [Demand::variant] by every call to [Task::begin].
+    /// The controller only considers the variants of the first request for a task, so
+    /// they should not change between tasks with the same label on the same connection.
+    ///
+    /// ```no_run
+    /// # fn main() -> std::io::Result<()> {
+    /// let mut connection = ecodynamic::connect(4)?;
+    /// let mut task = ecodynamic::task(&mut connection, "sort").with_variants([1, 2]);
+    ///
+    /// let demand = task.begin()?;
+    /// match demand.variant {
+    ///     1 => { /* merge sort */ }
+    ///     _ => { /* quick sort */ }
+    /// }
+    /// task.end()?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn with_variants(mut self, variants: impl Into<Vec<i32>>) -> Self {
+        self.variants = variants.into();
+        self
     }
 
     pub fn begin(&mut self) -> io::Result<Demand> {
@@ -62,7 +89,7 @@ impl<'a> Task<'a> {
     fn build_request(&self) -> Request {
         Request {
             task_id: self.task,
-            variants: vec![],
+            variants: self.variants.clone(),
             problem_size: None,
         }
     }
