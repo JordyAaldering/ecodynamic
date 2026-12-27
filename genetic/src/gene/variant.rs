@@ -1,6 +1,10 @@
 use crate::Gene;
 
 /// A task that has multiple implementations, of which one is selected.
+///
+/// This can be used to represent a choice between different algorithms for
+/// solving the same problem, but also for other types of choices, such as
+/// a different data layout or a different hardware selection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Variant {
     pub variant: i32,
