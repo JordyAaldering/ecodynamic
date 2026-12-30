@@ -234,7 +234,6 @@ dependencies = [
 name = "ecodynamic-core"
 version = "0.1.0"
 dependencies = [
- "clap",
  "ecodynamic-api",
  "log",
  "serde",

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 /// Represents the properties of an application.
 ///
 /// These are provided by the application as JSON upon establishing a connection with the server.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 pub struct Properties {
     /// The process ID of the application.
     pub pid: i32,

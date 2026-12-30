@@ -119,7 +119,9 @@ fn run(
 ) -> Option<usize> {
     let (app, env) = capabilities();
     let mut controller = GeneticController::new(letterbox_size, config, &app, &env, vec![]);
-    let mut letterbox = Letterbox::new(letterbox_size);
+    let mut letterbox = Letterbox::new(
+        std::num::NonZeroUsize::new(letterbox_size).expect("letterbox size must be nonzero"),
+    );
 
     let mut recent_score_error_ratios = vec![f32::INFINITY; CONVERGENCE_WINDOW];
     let mut recent_score_error_index = 0;

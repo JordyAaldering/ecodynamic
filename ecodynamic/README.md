@@ -12,9 +12,10 @@ let mut task = ecodynamic::task(&mut connection, "sort")
     .with_variants([1, 2]); // Optional: implementations to choose from
 
 loop {
-    let demand = task.begin()?;
-    // Run the task using `demand.num_threads` and `demand.variant`
-    task.end()?;
+    let task_run = task.begin()?;
+    // Run the task using `task_run.demand().num_threads` and
+    // `task_run.demand().variant`
+    task_run.end()?;
 }
 ```
 

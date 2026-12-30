@@ -59,7 +59,7 @@ impl Controller for DeltaController {
 
 impl DeltaController {
     fn score(&self, samples: Vec<Sample>) -> f32 {
-        let mut scores = samples.into_iter().map(|s| s.energy).collect();
+        let mut scores: Vec<_> = samples.into_iter().map(|s| s.energy).collect();
         median(&mut scores)
     }
 

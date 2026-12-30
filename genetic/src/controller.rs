@@ -342,7 +342,8 @@ mod tests {
             do_power_control: true,
             do_variant_control: true,
         };
-        let mut tasks = ApplicationContext::new(4, |request: &Request| {
+        let letterbox_size = 4.try_into().unwrap();
+        let mut tasks = ApplicationContext::new(letterbox_size, |request: &Request| {
             GeneticController::new(4, &config, &app, &env, request.variants.clone())
         });
 
@@ -359,13 +360,15 @@ mod tests {
             let actual = [(); 4].map(|_| {
                 let demand = tasks.request(&request);
                 // Stay within the first generation, whose variants are deterministic
-                let (index, controller) = tasks.current(&request);
+                let (index, controller) = tasks.current(&request).unwrap();
                 assert_eq!(controller.request(index).variant, demand.variant);
                 if index < 3 {
-                    tasks.push(Sample {
-                        task_id,
-                        ..sample(1.0)
-                    });
+                    tasks
+                        .push(Sample {
+                            task_id,
+                            ..sample(1.0)
+                        })
+                        .unwrap();
                 }
                 demand.variant
             });

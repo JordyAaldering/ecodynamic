@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, io, num::NonZeroUsize};
 
 use ecodynamic_api::{Demand, Request, Sample};
 
@@ -12,7 +12,7 @@ where
     C: Controller,
     F: Fn(&Request) -> C,
 {
-    letterbox_size: usize,
+    letterbox_size: NonZeroUsize,
     build_controller: F,
     context: HashMap<i32, (Letterbox, C)>,
 }
@@ -24,7 +24,7 @@ where
 {
     /// The controller of a task is built from the first request for that task.
     /// Later requests for the same task do not rebuild it, even if e.g. their variants differ.
-    pub fn new(letterbox_size: usize, build_controller: F) -> Self {
+    pub fn new(letterbox_size: NonZeroUsize, build_controller: F) -> Self {
         Self {
             letterbox_size,
             build_controller,
@@ -32,9 +32,16 @@ where
         }
     }
 
-    pub fn current(&mut self, request: &Request) -> (usize, &mut C) {
-        let (letterbox, controller) = self.context.get_mut(&request.task_id).unwrap();
-        (letterbox.len(), controller)
+    pub fn current(&mut self, request: &Request) -> io::Result<(usize, &mut C)> {
+        self.context
+            .get_mut(&request.task_id)
+            .map(|(letterbox, controller)| (letterbox.len(), controller))
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("requested unknown task {}", request.task_id),
+                )
+            })
     }
 
     pub fn request(&mut self, request: &Request) -> Demand {
@@ -48,13 +55,16 @@ where
         controller.request(index)
     }
 
-    pub fn push(&mut self, sample: Sample) {
-        let (letterbox, controller) = self
-            .context
-            .get_mut(&sample.task_id)
-            .expect("Received sample for a task that has not yet been instantiated");
+    pub fn push(&mut self, sample: Sample) -> io::Result<()> {
+        let (letterbox, controller) = self.context.get_mut(&sample.task_id).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("received sample for unknown task {}", sample.task_id),
+            )
+        })?;
         if let Some(samples) = letterbox.push(sample) {
             controller.evolve(samples);
         }
+        Ok(())
     }
 }

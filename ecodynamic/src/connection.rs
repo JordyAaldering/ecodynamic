@@ -12,7 +12,14 @@ pub struct Connection {
 
 impl Connection {
     pub fn connect(max_threads: u16) -> io::Result<Self> {
-        let pid = std::process::id() as i32;
+        if max_threads == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "max_threads must be greater than zero",
+            ));
+        }
+        let pid = i32::try_from(std::process::id())
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "process ID is too large"))?;
         let capabilities = Properties { pid, max_threads };
 
         let mut stream = UnixStream::connect(LETTERBOX_PATH)?;
@@ -37,12 +44,17 @@ impl Connection {
             ));
         }
 
-        serde_json::from_str(line.trim_end()).map_err(io::Error::other)
+        serde_json::from_str(line.trim_end()).map_err(|error| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("invalid JSON response from controller: {error}"),
+            )
+        })
     }
 
     pub fn write<T>(&mut self, value: &T) -> io::Result<()>
     where
-        T: serde::ser::Serialize,
+        T: serde::Serialize + ?Sized,
     {
         serde_json::to_writer(&mut self.stream, value)?;
         self.stream.write_all(b"\n")

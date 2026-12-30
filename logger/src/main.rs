@@ -1,10 +1,11 @@
 mod controller;
 
 use std::{
-    io::{self, BufReader, Write},
+    io::{self, Write},
+    num::NonZeroUsize,
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
-    process, thread,
+    process,
 };
 
 use clap::Parser;
@@ -46,29 +47,26 @@ fn log_to_file(sample: &Sample, path: &Path) -> io::Result<()> {
         .write_all(csv.as_bytes())
 }
 
-fn handle_client(mut stream: UnixStream, out: &Path) -> io::Result<()> {
-    let mut rdr = BufReader::new(stream.try_clone()?);
+fn handle_client(stream: UnixStream, out: &Path) -> io::Result<()> {
+    let mut client = socket::accept(stream)?;
+    let max_threads = client.properties().max_threads;
 
-    // First message must be the application's capabilities
-    let capabilities = socket::accept(&mut rdr)?;
+    let mut tasks =
+        ApplicationContext::new(NonZeroUsize::MIN, |_| FixedController::new(max_threads));
 
-    let mut tasks = ApplicationContext::new(1, |_| FixedController::new(capabilities.max_threads));
-
-    loop {
-        match socket::read(&mut rdr)? {
-            socket::Response::Request(request) => {
+    while let Some(message) = client.read()? {
+        match message {
+            ClientMessage::Request(request) => {
                 let demand = tasks.request(&request);
-                socket::write(&mut stream, &demand)?;
+                client.write(&demand)?;
             }
-            socket::Response::Sample(sample) => {
+            ClientMessage::Sample(sample) => {
                 log_to_file(&sample, out)?;
-                tasks.push(sample);
-            }
-            socket::Response::Disconnect => {
-                return Ok(());
+                tasks.push(sample)?;
             }
         }
     }
+    Ok(())
 }
 
 fn main() -> io::Result<()> {
@@ -83,17 +81,8 @@ fn main() -> io::Result<()> {
         let _ = socket::close();
         process::exit(0);
     })
-    .unwrap();
+    .map_err(io::Error::other)?;
 
-    if once {
-        let stream = listener.incoming().next().unwrap()?;
-        handle_client(stream, &out)?;
-    } else {
-        for stream in listener.incoming().map_while(Result::ok) {
-            let out = out.clone();
-            thread::spawn(move || handle_client(stream, &out).unwrap());
-        }
-    }
-
-    socket::close()
+    let result = socket::serve(listener, once, move |stream| handle_client(stream, &out));
+    result.and(socket::close())
 }

@@ -118,7 +118,9 @@ fn run(
 ) -> usize {
     let (app, env) = capabilities();
     let mut controller = GeneticController::new(letterbox_size, config, &app, &env, vec![]);
-    let mut letterbox = Letterbox::new(letterbox_size);
+    let mut letterbox = Letterbox::new(
+        std::num::NonZeroUsize::new(letterbox_size).expect("letterbox size must be nonzero"),
+    );
 
     let mut immigration_count = 0;
     let mut prev_generation = 0;

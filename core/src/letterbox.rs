@@ -1,17 +1,17 @@
-use std::mem;
+use std::{mem, num::NonZeroUsize};
 
 use ecodynamic_api::Sample;
 
 pub struct Letterbox {
-    size: usize,
+    size: NonZeroUsize,
     samples: Vec<Sample>,
 }
 
 impl Letterbox {
-    pub fn new(size: usize) -> Self {
+    pub fn new(size: NonZeroUsize) -> Self {
         Self {
             size,
-            samples: Vec::with_capacity(size),
+            samples: Vec::with_capacity(size.get()),
         }
     }
 
@@ -19,14 +19,18 @@ impl Letterbox {
         self.samples.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.samples.is_empty()
+    }
+
     /// Push a sample into the letterbox.
     /// If this fills the letterbox, returns the samples and clears the letterbox.
     pub fn push(&mut self, sample: Sample) -> Option<Vec<Sample>> {
-        debug_assert!(self.samples.len() < self.size);
+        debug_assert!(self.samples.len() < self.size.get());
 
         self.samples.push(sample);
 
-        if self.samples.len() == self.size {
+        if self.samples.len() == self.size.get() {
             Some(mem::take(&mut self.samples))
         } else {
             None

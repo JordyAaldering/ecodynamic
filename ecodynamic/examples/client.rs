@@ -43,14 +43,14 @@ fn main() -> io::Result<()> {
         // Copy the input before starting the task, so that this is not included in the measurements
         let mut xs = unsorted.clone();
 
-        let demand = task.begin()?;
+        let task_run = task.begin()?;
         // Here we would also use the demand to configure the number of threads
-        println!("Demand: {demand:?}");
+        println!("Demand: {:?}", task_run.demand());
 
-        sort(black_box(&mut xs), demand.variant);
+        sort(black_box(&mut xs), task_run.demand().variant);
         black_box(&xs);
 
-        let sample = task.end()?;
+        let sample = task_run.end()?;
         // The sample is returned for debugging purposes, but otherwise no further action is needed
         println!("Sample: {sample:?}");
     }

@@ -23,7 +23,15 @@ pub struct Task<'a> {
     connection: &'a mut Connection,
     task: i32,
     variants: Vec<i32>,
-    start: Option<(Instant, Rapl)>,
+}
+
+#[must_use = "the active task must be ended to report its measurement"]
+pub struct ActiveTask<'a> {
+    connection: &'a mut Connection,
+    task: i32,
+    demand: Demand,
+    start: Instant,
+    energy: Rapl,
 }
 
 impl<'a> Task<'a> {
@@ -32,7 +40,6 @@ impl<'a> Task<'a> {
             connection,
             task: hash_label(label),
             variants: Vec::new(),
-            start: None,
         }
     }
 
@@ -47,12 +54,12 @@ impl<'a> Task<'a> {
     /// let mut connection = ecodynamic::connect(4)?;
     /// let mut task = ecodynamic::task(&mut connection, "sort").with_variants([1, 2]);
     ///
-    /// let demand = task.begin()?;
-    /// match demand.variant {
+    /// let task_run = task.begin()?;
+    /// match task_run.demand().variant {
     ///     1 => { /* merge sort */ }
     ///     _ => { /* quick sort */ }
     /// }
-    /// task.end()?;
+    /// task_run.end()?;
     /// # Ok(())
     /// # }
     /// ```
@@ -61,35 +68,24 @@ impl<'a> Task<'a> {
         self
     }
 
-    pub fn begin(&mut self) -> io::Result<Demand> {
-        // Send a signal to the controller that we are at the start of a task
+    pub fn begin(&mut self) -> io::Result<ActiveTask<'_>> {
         let request = self.build_request();
         self.connection.write(&request)?;
+        let demand = self.connection.read()?;
+        let energy = Rapl::new(false).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                "RAPL measurements are unavailable",
+            )
+        })?;
 
-        // Read the controller's response, which contains the demand for this task
-        let demand = self.connection.read();
-
-        // Start measurements for this task
-        let rapl = Rapl::new(false).unwrap();
-        let now = Instant::now();
-        self.start = Some((now, rapl));
-
-        demand
-    }
-
-    /// Write measurements to the controller.
-    ///
-    /// Returns the sample for convenience.
-    pub fn end(&mut self) -> io::Result<Sample> {
-        let (time, energy) = self
-            .start
-            .take()
-            .expect("Task must be started before ending");
-
-        let sample = self.build_sample(time, energy);
-        self.connection.write(&sample)?;
-
-        Ok(sample)
+        Ok(ActiveTask {
+            connection: self.connection,
+            task: self.task,
+            demand,
+            start: Instant::now(),
+            energy,
+        })
     }
 
     fn build_request(&self) -> Request {
@@ -99,14 +95,23 @@ impl<'a> Task<'a> {
             problem_size: None,
         }
     }
+}
 
-    fn build_sample(&self, runtime: Instant, energy: Rapl) -> Sample {
-        Sample {
+impl ActiveTask<'_> {
+    pub fn demand(&self) -> &Demand {
+        &self.demand
+    }
+
+    /// Write measurements to the controller and return the sample for convenience.
+    pub fn end(self) -> io::Result<Sample> {
+        let sample = Sample {
             task_id: self.task,
-            runtime: runtime.elapsed().as_secs_f32(),
-            energy: energy.elapsed().into_values().sum(),
+            runtime: self.start.elapsed().as_secs_f32(),
+            energy: self.energy.elapsed().into_values().sum(),
             usertime: None,
-        }
+        };
+        self.connection.write(&sample)?;
+        Ok(sample)
     }
 }
 

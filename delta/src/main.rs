@@ -1,12 +1,9 @@
 mod controller;
 
-use std::{
-    io::{self, BufReader},
-    os::unix::net::UnixStream,
-    process, thread,
-};
+use std::{io, num::NonZeroUsize, os::unix::net::UnixStream, process};
 
 use clap::Parser;
+use ecodynamic_api::ClientMessage;
 use ecodynamic_core::*;
 
 use crate::controller::DeltaController;
@@ -20,37 +17,35 @@ struct Args {
     #[arg(short('w'), long("idle"), default_value_t = 0.0)]
     idle_power: f32,
     /// Size of the letterbox for each task.
-    #[arg(short('s'), long, default_value_t = 20)]
-    letterbox_size: usize,
+    #[arg(short('s'), long, default_value = "20")]
+    letterbox_size: NonZeroUsize,
 }
 
-fn handle_client(mut stream: UnixStream, idle_power: f32, letterbox_size: usize) -> io::Result<()> {
-    let mut rdr = BufReader::new(stream.try_clone()?);
+fn handle_client(
+    stream: UnixStream,
+    idle_power: f32,
+    letterbox_size: NonZeroUsize,
+) -> io::Result<()> {
+    let mut client = socket::accept(stream)?;
+    let max_threads = client.properties().max_threads;
 
-    // First message must be the application's capabilities
-    let capabilities = socket::accept(&mut rdr)?;
+    let mut tasks = ApplicationContext::new(letterbox_size, |_| DeltaController::new(max_threads));
 
-    let mut tasks = ApplicationContext::new(letterbox_size, |_| {
-        DeltaController::new(capabilities.max_threads)
-    });
-
-    loop {
-        match socket::read(&mut rdr)? {
-            socket::Response::Request(request) => {
+    while let Some(message) = client.read()? {
+        match message {
+            ClientMessage::Request(request) => {
                 let demand = tasks.request(&request);
-                socket::write(&mut stream, &demand)?;
+                client.write(&demand)?;
             }
-            socket::Response::Sample(mut sample) => {
+            ClientMessage::Sample(mut sample) => {
                 // Subtract idle energy
                 sample.energy -= idle_power * sample.runtime;
                 sample.energy = sample.energy.max(f32::EPSILON);
-                tasks.push(sample);
-            }
-            socket::Response::Disconnect => {
-                return Ok(());
+                tasks.push(sample)?;
             }
         }
     }
+    Ok(())
 }
 
 fn main() -> io::Result<()> {
@@ -69,16 +64,10 @@ fn main() -> io::Result<()> {
         let _ = socket::close();
         process::exit(0);
     })
-    .unwrap();
+    .map_err(io::Error::other)?;
 
-    if once {
-        let stream = listener.incoming().next().unwrap()?;
-        handle_client(stream, idle_power, letterbox_size)?;
-    } else {
-        for stream in listener.incoming().map_while(Result::ok) {
-            thread::spawn(move || handle_client(stream, idle_power, letterbox_size).unwrap());
-        }
-    }
-
-    socket::close()
+    let result = socket::serve(listener, once, move |stream| {
+        handle_client(stream, idle_power, letterbox_size)
+    });
+    result.and(socket::close())
 }
