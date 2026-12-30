@@ -50,21 +50,39 @@ struct TestCase {
 #[derive(Clone, Copy, Debug)]
 enum DriftingCurve {
     /// Quadratic with drifting t_middle
-    Quadratic { lb: f32, t_middle_start: f32, steepness: f32 },
+    Quadratic {
+        lb: f32,
+        t_middle_start: f32,
+        steepness: f32,
+    },
     /// Sigmoid with drifting t_middle
-    Sigmoid { lb: f32, ub: f32, t_middle_start: f32, steepness: f32 },
+    Sigmoid {
+        lb: f32,
+        ub: f32,
+        t_middle_start: f32,
+        steepness: f32,
+    },
 }
 
 impl DriftingCurve {
     fn at_time(&self, progress: f32, drift_amount: f32) -> Curve {
         let offset = progress * drift_amount;
         match *self {
-            DriftingCurve::Quadratic { lb, t_middle_start, steepness } => {
+            DriftingCurve::Quadratic {
+                lb,
+                t_middle_start,
+                steepness,
+            } => {
                 let t_middle = (t_middle_start + offset).clamp(0.05, 0.95);
                 let spec = format!("Quadratic:{},{},{}", lb, t_middle, steepness);
                 spec.parse().unwrap()
             }
-            DriftingCurve::Sigmoid { lb, ub, t_middle_start, steepness } => {
+            DriftingCurve::Sigmoid {
+                lb,
+                ub,
+                t_middle_start,
+                steepness,
+            } => {
                 let t_middle = (t_middle_start + offset).clamp(0.05, 0.95);
                 let spec = format!("Sigmoid:{},{},{},{}", lb, ub, t_middle, steepness);
                 spec.parse().unwrap()
@@ -78,38 +96,92 @@ fn get_test_cases() -> Vec<TestCase> {
         TestCase {
             name: "Quad slow drift (+0.1)",
             drift_amount: 0.1,
-            energy_base: DriftingCurve::Quadratic { lb: 0.1, t_middle_start: 0.2, steepness: 3.0 },
-            runtime_base: DriftingCurve::Quadratic { lb: 0.1, t_middle_start: 0.75, steepness: 3.0 },
+            energy_base: DriftingCurve::Quadratic {
+                lb: 0.1,
+                t_middle_start: 0.2,
+                steepness: 3.0,
+            },
+            runtime_base: DriftingCurve::Quadratic {
+                lb: 0.1,
+                t_middle_start: 0.75,
+                steepness: 3.0,
+            },
         },
         TestCase {
             name: "Quad moderate drift (+0.2)",
             drift_amount: 0.2,
-            energy_base: DriftingCurve::Quadratic { lb: 0.1, t_middle_start: 0.2, steepness: 3.0 },
-            runtime_base: DriftingCurve::Quadratic { lb: 0.1, t_middle_start: 0.75, steepness: 3.0 },
+            energy_base: DriftingCurve::Quadratic {
+                lb: 0.1,
+                t_middle_start: 0.2,
+                steepness: 3.0,
+            },
+            runtime_base: DriftingCurve::Quadratic {
+                lb: 0.1,
+                t_middle_start: 0.75,
+                steepness: 3.0,
+            },
         },
         TestCase {
             name: "Quad fast drift (+0.4)",
             drift_amount: 0.4,
-            energy_base: DriftingCurve::Quadratic { lb: 0.1, t_middle_start: 0.2, steepness: 3.0 },
-            runtime_base: DriftingCurve::Quadratic { lb: 0.1, t_middle_start: 0.6, steepness: 3.0 },
+            energy_base: DriftingCurve::Quadratic {
+                lb: 0.1,
+                t_middle_start: 0.2,
+                steepness: 3.0,
+            },
+            runtime_base: DriftingCurve::Quadratic {
+                lb: 0.1,
+                t_middle_start: 0.6,
+                steepness: 3.0,
+            },
         },
         TestCase {
             name: "Sigmoid slow drift (+0.1)",
             drift_amount: 0.1,
-            energy_base: DriftingCurve::Sigmoid { lb: 0.1, ub: 0.8, t_middle_start: 0.3, steepness: 15.0 },
-            runtime_base: DriftingCurve::Sigmoid { lb: 0.8, ub: 0.1, t_middle_start: 0.7, steepness: -15.0 },
+            energy_base: DriftingCurve::Sigmoid {
+                lb: 0.1,
+                ub: 0.8,
+                t_middle_start: 0.3,
+                steepness: 15.0,
+            },
+            runtime_base: DriftingCurve::Sigmoid {
+                lb: 0.8,
+                ub: 0.1,
+                t_middle_start: 0.7,
+                steepness: -15.0,
+            },
         },
         TestCase {
             name: "Sigmoid moderate drift (+0.2)",
             drift_amount: 0.2,
-            energy_base: DriftingCurve::Sigmoid { lb: 0.1, ub: 0.8, t_middle_start: 0.3, steepness: 15.0 },
-            runtime_base: DriftingCurve::Sigmoid { lb: 0.8, ub: 0.1, t_middle_start: 0.7, steepness: -15.0 },
+            energy_base: DriftingCurve::Sigmoid {
+                lb: 0.1,
+                ub: 0.8,
+                t_middle_start: 0.3,
+                steepness: 15.0,
+            },
+            runtime_base: DriftingCurve::Sigmoid {
+                lb: 0.8,
+                ub: 0.1,
+                t_middle_start: 0.7,
+                steepness: -15.0,
+            },
         },
         TestCase {
             name: "Sigmoid fast drift (+0.4)",
             drift_amount: 0.4,
-            energy_base: DriftingCurve::Sigmoid { lb: 0.1, ub: 0.8, t_middle_start: 0.3, steepness: 15.0 },
-            runtime_base: DriftingCurve::Sigmoid { lb: 0.8, ub: 0.1, t_middle_start: 0.6, steepness: -15.0 },
+            energy_base: DriftingCurve::Sigmoid {
+                lb: 0.1,
+                ub: 0.8,
+                t_middle_start: 0.3,
+                steepness: 15.0,
+            },
+            runtime_base: DriftingCurve::Sigmoid {
+                lb: 0.8,
+                ub: 0.1,
+                t_middle_start: 0.6,
+                steepness: -15.0,
+            },
         },
     ]
 }
@@ -145,7 +217,12 @@ fn run(
 
         let energy = energy_curve.eval(t, energy_cv);
         let runtime = runtime_curve.eval(t, runtime_cv);
-        let sample = Sample { task_id: 0, energy, runtime, usertime: None };
+        let sample = Sample {
+            task_id: 0,
+            energy,
+            runtime,
+            usertime: None,
+        };
 
         // Compute optimal score for the current (drifted) curves
         let (best_score, _, _, _) = find_optimal_powercap(
@@ -200,10 +277,18 @@ fn main() {
 
     println!("Monotonic Drift Benchmark: Gradual Workload Shift Tracking");
     println!("===========================================================");
-    println!("Configuration: pop={}, sr={}, mr={}, decay={}, e_pref={}",
-        letterbox_size, config.survival_rate, config.mutation_rate,
-        config.mutation_rate_decay, config.energy_preference);
-    println!("Iterations per run: {}, Runs per case: {}", NUM_ITERATIONS, runs);
+    println!(
+        "Configuration: pop={}, sr={}, mr={}, decay={}, e_pref={}",
+        letterbox_size,
+        config.survival_rate,
+        config.mutation_rate,
+        config.mutation_rate_decay,
+        config.energy_preference
+    );
+    println!(
+        "Iterations per run: {}, Runs per case: {}",
+        NUM_ITERATIONS, runs
+    );
     println!();
     println!("┌─────────────────────────────────┬──────────────┬──────────────┬──────────────┐");
     println!("│ Test Case                       │ Avg Track %  │ Immigr. Rate │ Avg Triggers │");
@@ -215,13 +300,7 @@ fn main() {
         let mut runs_with_immigration = 0;
 
         for _ in 0..runs {
-            let result = run(
-                &config,
-                case,
-                energy_cv,
-                runtime_cv,
-                letterbox_size,
-            );
+            let result = run(&config, case, energy_cv, runtime_cv, letterbox_size);
 
             total_tracking_error += result.avg_tracking_error;
             total_immigrations += result.immigration_count;
@@ -242,7 +321,11 @@ fn main() {
 
     println!("└─────────────────────────────────┴──────────────┴──────────────┴──────────────┘");
     println!();
-    println!("Avg Track % = average score error relative to the shifting optimum (second half of run).");
+    println!(
+        "Avg Track % = average score error relative to the shifting optimum (second half of run)."
+    );
     println!("Immigration Rate = percentage of runs that had at least one immigration event.");
-    println!("Target: Low tracking error (<10%) with minimal immigration for slow/moderate drifts.");
+    println!(
+        "Target: Low tracking error (<10%) with minimal immigration for slow/moderate drifts."
+    );
 }

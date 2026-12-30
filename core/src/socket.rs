@@ -1,8 +1,10 @@
 use std::{
-    fmt,
-    fs,
+    fmt, fs,
     io::{self, BufRead, BufReader, Write},
-    os::unix::{fs::PermissionsExt, net::{UnixListener, UnixStream}},
+    os::unix::{
+        fs::PermissionsExt,
+        net::{UnixListener, UnixStream},
+    },
 };
 
 use ecodynamic_api::*;
@@ -32,11 +34,12 @@ pub fn close() -> io::Result<()> {
 pub fn accept(rdr: &mut BufReader<UnixStream>) -> io::Result<Properties> {
     let mut line = String::new();
     rdr.read_line(&mut line)?;
-    let capabilities: Properties = serde_json::from_str(line.trim_end())
-        .map_err(|e| io::Error::new(
+    let capabilities: Properties = serde_json::from_str(line.trim_end()).map_err(|e| {
+        io::Error::new(
             io::ErrorKind::InvalidData,
             format!("Invalid JSON capabilities: {e}"),
-        ))?;
+        )
+    })?;
     log::debug!("Client accepted: {capabilities:?}");
     Ok(capabilities)
 }
@@ -88,7 +91,10 @@ mod tests {
 
     #[test]
     fn request_variants_are_optional() {
-        assert_eq!(read_request(r#"{"task_id":1,"variants":[7,42]}"#).variants, [7, 42]);
+        assert_eq!(
+            read_request(r#"{"task_id":1,"variants":[7,42]}"#).variants,
+            [7, 42]
+        );
         assert!(read_request(r#"{"task_id":1}"#).variants.is_empty());
     }
 }

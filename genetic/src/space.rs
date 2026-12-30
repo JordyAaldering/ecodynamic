@@ -50,7 +50,10 @@ impl SearchSpace {
     /// Controls that are disabled get a single valid value, so they need no special treatment elsewhere.
     pub fn new(app: &Properties, env: &HardwareCapabilities, variants: Vec<i32>) -> Self {
         let max_threads = app.max_threads.max(1);
-        let default_variant = variants.first().copied().unwrap_or(Demand::default().variant);
+        let default_variant = variants
+            .first()
+            .copied()
+            .unwrap_or(Demand::default().variant);
 
         Self {
             threads: if env.do_thread_control {
@@ -116,18 +119,33 @@ impl SearchSpace {
 
     /// The distance between the two genomes' most different genes, in [0,1].
     pub fn distance(&self, a: &Genome, b: &Genome) -> f32 {
-        let Self { threads, pinning, powercap, variant } = self;
+        let Self {
+            threads,
+            pinning,
+            powercap,
+            variant,
+        } = self;
         [
             threads.distance(a.threads, b.threads),
             pinning.distance(a.pinning, b.pinning),
             powercap.distance(a.powercap, b.powercap),
             variant.distance(a.variant, b.variant),
-        ].into_iter().fold(0.0, f32::max)
+        ]
+        .into_iter()
+        .fold(0.0, f32::max)
     }
 
     /// How well a genome matches secondary preferences, in [0,1] where 1 is perfectly aligned.
-    pub fn alignment(&self, genome: &Genome, utilization: u16, hw_threads: u16, energy_preference: f32) -> f32 {
-        let threads = self.threads.alignment(genome.threads, utilization, hw_threads);
+    pub fn alignment(
+        &self,
+        genome: &Genome,
+        utilization: u16,
+        hw_threads: u16,
+        energy_preference: f32,
+    ) -> f32 {
+        let threads = self
+            .threads
+            .alignment(genome.threads, utilization, hw_threads);
         let powercap = self.powercap.alignment(genome.powercap, energy_preference);
         (threads + powercap) / 2.0
     }
@@ -138,7 +156,10 @@ mod tests {
     use super::*;
 
     fn space(enabled: bool, variants: Vec<i32>) -> SearchSpace {
-        let app = Properties { pid: 0, max_threads: 8 };
+        let app = Properties {
+            pid: 0,
+            max_threads: 8,
+        };
         let env = HardwareCapabilities {
             core_count: 8,
             thread_count: 16,
@@ -176,7 +197,12 @@ mod tests {
     #[test]
     fn disabled_controls_never_change() {
         let space = space(false, vec![7, 42]);
-        let expected = Genome { threads: 8, pinning: Pinning::Free, powercap: 0.9, variant: 7 };
+        let expected = Genome {
+            threads: 8,
+            pinning: Pinning::Free,
+            powercap: 0.9,
+            variant: 7,
+        };
         assert_eq!(space.random(), expected);
         assert_eq!(space.spread(3, 20), expected);
         assert_eq!(space.mutate(&expected, 1.0), expected);
@@ -204,8 +230,18 @@ mod tests {
     #[test]
     fn crossover_weight_favours_the_same_parent_for_every_gene() {
         let space = space(true, vec![7, 42]);
-        let a = Genome { threads: 1, pinning: Pinning::Free, powercap: 0.2, variant: 7 };
-        let b = Genome { threads: 8, pinning: Pinning::Free, powercap: 0.9, variant: 42 };
+        let a = Genome {
+            threads: 1,
+            pinning: Pinning::Free,
+            powercap: 0.2,
+            variant: 7,
+        };
+        let b = Genome {
+            threads: 8,
+            pinning: Pinning::Free,
+            powercap: 0.9,
+            variant: 42,
+        };
         assert_eq!(space.crossover(&a, &b, 1.0), a);
         assert_eq!(space.crossover(&a, &b, 0.0), b);
     }
@@ -213,19 +249,48 @@ mod tests {
     #[test]
     fn distance_considers_every_gene() {
         let space = space(true, vec![7, 42]);
-        let a = Genome { threads: 4, pinning: Pinning::Free, powercap: 0.5, variant: 7 };
+        let a = Genome {
+            threads: 4,
+            pinning: Pinning::Free,
+            powercap: 0.5,
+            variant: 7,
+        };
         assert_eq!(space.distance(&a, &a), 0.0);
         assert_eq!(space.distance(&a, &Genome { threads: 5, ..a }), 1.0);
-        assert_eq!(space.distance(&a, &Genome { powercap: 0.75, ..a }), 0.25);
+        assert_eq!(
+            space.distance(
+                &a,
+                &Genome {
+                    powercap: 0.75,
+                    ..a
+                }
+            ),
+            0.25
+        );
         assert_eq!(space.distance(&a, &Genome { variant: 42, ..a }), 1.0);
     }
 
     #[test]
     fn alignment_peaks_at_preferred_power_without_oversubscription() {
         let space = space(true, vec![]);
-        let a = Genome { threads: 8, pinning: Pinning::Free, powercap: 0.5, variant: 0 };
+        let a = Genome {
+            threads: 8,
+            pinning: Pinning::Free,
+            powercap: 0.5,
+            variant: 0,
+        };
         assert_eq!(space.alignment(&a, 8, 16, 1.0), 1.0);
         assert!(space.alignment(&a, 9, 16, 1.0) < 1.0);
-        assert!(space.alignment(&Genome { powercap: 0.55, ..a }, 8, 16, 1.0) < 1.0);
+        assert!(
+            space.alignment(
+                &Genome {
+                    powercap: 0.55,
+                    ..a
+                },
+                8,
+                16,
+                1.0
+            ) < 1.0
+        );
     }
 }

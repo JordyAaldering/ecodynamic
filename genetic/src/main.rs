@@ -1,4 +1,10 @@
-use std::{io::{self, BufReader}, os::unix::net::UnixStream, process, sync::{LazyLock, Mutex, atomic}, thread};
+use std::{
+    io::{self, BufReader},
+    os::unix::net::UnixStream,
+    process,
+    sync::{LazyLock, Mutex, atomic},
+    thread,
+};
 
 use clap::Parser;
 use ecodynamic_core::*;
@@ -49,10 +55,15 @@ fn handle_client(
     // First message must be the application's capabilities
     let app = socket::accept(&mut rdr)?;
 
-    let mut tasks = ApplicationContext::new(
-        letterbox_size,
-        |request| GeneticController::new(letterbox_size, &config, &app, &env, request.variants.clone()),
-    );
+    let mut tasks = ApplicationContext::new(letterbox_size, |request| {
+        GeneticController::new(
+            letterbox_size,
+            &config,
+            &app,
+            &env,
+            request.variants.clone(),
+        )
+    });
 
     let mut last_thread_count = 0;
 
@@ -91,7 +102,7 @@ fn handle_client(
             Err(e) => {
                 // Before aborting, ensure the thread utilization is reset
                 THREAD_UTILIZATION.fetch_sub(last_thread_count, atomic::Ordering::Relaxed);
-                return Err(e)
+                return Err(e);
             }
         }
     }
@@ -135,7 +146,8 @@ fn main() -> io::Result<()> {
         let _ = reset_power_limits();
         let _ = socket::close();
         process::exit(0);
-    }).unwrap();
+    })
+    .unwrap();
 
     if once {
         let stream = listener.incoming().next().unwrap()?;

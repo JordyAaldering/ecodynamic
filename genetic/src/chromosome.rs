@@ -15,7 +15,11 @@ pub struct Chromosome {
 
 impl Chromosome {
     pub fn new(genome: Genome) -> Self {
-        Self { genome, prev_score: None, utilization: 0 }
+        Self {
+            genome,
+            prev_score: None,
+            utilization: 0,
+        }
     }
 
     /// Combine two parents into a child, which is mutated if a `mutation_strength` is given.
@@ -38,11 +42,17 @@ impl Chromosome {
         let genome = mutation_strength.map_or(crossed, |strength| space.mutate(&crossed, strength));
 
         let prev_score = match (a.prev_score, b.prev_score) {
-            (Some(score_a), Some(score_b)) if similar(&a.genome, &b.genome) && similar(&crossed, &genome) =>
-                Some(score_a * weight + score_b * (1.0 - weight)),
+            (Some(score_a), Some(score_b))
+                if similar(&a.genome, &b.genome) && similar(&crossed, &genome) =>
+            {
+                Some(score_a * weight + score_b * (1.0 - weight))
+            }
             _ => None,
         };
 
-        Self { prev_score, ..Self::new(genome) }
+        Self {
+            prev_score,
+            ..Self::new(genome)
+        }
     }
 }

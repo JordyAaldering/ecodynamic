@@ -37,7 +37,11 @@ impl<T: Copy + PartialEq> Gene for Choice<T> {
 
     /// Pick a random option, with probability `strength`.
     fn mutate(&self, value: T, strength: f32) -> T {
-        if rand::random_bool(strength as f64) { self.random() } else { value }
+        if rand::random_bool(strength as f64) {
+            self.random()
+        } else {
+            value
+        }
     }
 
     fn distance(&self, a: T, b: T) -> f32 {

@@ -1,5 +1,5 @@
 pub fn lerp(min: f32, max: f32, t: f32) -> f32 {
-	min + (max - min) * t
+    min + (max - min) * t
 }
 
 pub fn median(xs: &mut Vec<f32>) -> f32 {
@@ -20,7 +20,9 @@ pub fn frequency_dist(mut xs: Vec<f32>, num_ranges: usize) -> f32 {
     let min = xs[0];
     let max = xs[xs.len() - 1];
     let dist_size = (max - min) / num_ranges as f32;
-    let mut dist_max = (1..=num_ranges).map(|i| min + dist_size * i as f32).collect::<Vec<f32>>();
+    let mut dist_max = (1..=num_ranges)
+        .map(|i| min + dist_size * i as f32)
+        .collect::<Vec<f32>>();
     dist_max[num_ranges - 1] = max;
 
     let mut dist = vec![Vec::new(); num_ranges];

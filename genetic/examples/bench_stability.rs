@@ -129,7 +129,12 @@ fn run(
 
         let energy = energy_curve.eval(t, energy_cv);
         let runtime = runtime_curve.eval(t, runtime_cv);
-        let sample = Sample { task_id: 0, energy, runtime, usertime: None };
+        let sample = Sample {
+            task_id: 0,
+            energy,
+            runtime,
+            usertime: None,
+        };
 
         if let Some(samples) = letterbox.push(sample) {
             controller.evolve(samples);
@@ -164,10 +169,14 @@ fn main() {
 
     println!("Stability Benchmark: False Positive Immigration Detection");
     println!("=========================================================");
-    println!("Configuration: pop={}, sr={}, mr={}, e_pref={}",
-        letterbox_size, config.survival_rate, config.mutation_rate,
-        config.energy_preference);
-    println!("Iterations per run: {}, Runs per case: {}", NUM_ITERATIONS, runs);
+    println!(
+        "Configuration: pop={}, sr={}, mr={}, e_pref={}",
+        letterbox_size, config.survival_rate, config.mutation_rate, config.energy_preference
+    );
+    println!(
+        "Iterations per run: {}, Runs per case: {}",
+        NUM_ITERATIONS, runs
+    );
     println!();
     println!("┌─────────────────────────────────┬──────────────┬──────────────┬──────────────┐");
     println!("│ Test Case                       │ FP Rate      │ Avg Triggers │ Max Triggers │");

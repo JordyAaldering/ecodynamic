@@ -1,6 +1,11 @@
 mod controller;
 
-use std::{io::{self, BufReader, Write}, os::unix::net::UnixStream, path::{Path, PathBuf}, process, thread};
+use std::{
+    io::{self, BufReader, Write},
+    os::unix::net::UnixStream,
+    path::{Path, PathBuf},
+    process, thread,
+};
 
 use clap::Parser;
 use ecodynamic_api::*;
@@ -47,10 +52,7 @@ fn handle_client(mut stream: UnixStream, out: &Path) -> io::Result<()> {
     // First message must be the application's capabilities
     let capabilities = socket::accept(&mut rdr)?;
 
-    let mut tasks = ApplicationContext::new(
-        1,
-        |_| FixedController::new(capabilities.max_threads),
-    );
+    let mut tasks = ApplicationContext::new(1, |_| FixedController::new(capabilities.max_threads));
 
     loop {
         match socket::read(&mut rdr)? {
@@ -72,10 +74,7 @@ fn handle_client(mut stream: UnixStream, out: &Path) -> io::Result<()> {
 fn main() -> io::Result<()> {
     env_logger::init();
 
-    let Args {
-        once,
-        out,
-    } = Args::parse();
+    let Args { once, out } = Args::parse();
 
     let listener = socket::open()?;
 
@@ -83,7 +82,8 @@ fn main() -> io::Result<()> {
     ctrlc::set_handler(|| {
         let _ = socket::close();
         process::exit(0);
-    }).unwrap();
+    })
+    .unwrap();
 
     if once {
         let stream = listener.incoming().next().unwrap()?;
@@ -91,9 +91,7 @@ fn main() -> io::Result<()> {
     } else {
         for stream in listener.incoming().map_while(Result::ok) {
             let out = out.clone();
-            thread::spawn(move || {
-                handle_client(stream, &out).unwrap()
-            });
+            thread::spawn(move || handle_client(stream, &out).unwrap());
         }
     }
 

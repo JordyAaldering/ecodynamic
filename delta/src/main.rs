@@ -1,6 +1,10 @@
 mod controller;
 
-use std::{io::{self, BufReader}, os::unix::net::UnixStream, process, thread};
+use std::{
+    io::{self, BufReader},
+    os::unix::net::UnixStream,
+    process, thread,
+};
 
 use clap::Parser;
 use ecodynamic_core::*;
@@ -26,10 +30,9 @@ fn handle_client(mut stream: UnixStream, idle_power: f32, letterbox_size: usize)
     // First message must be the application's capabilities
     let capabilities = socket::accept(&mut rdr)?;
 
-    let mut tasks = ApplicationContext::new(
-        letterbox_size,
-        |_| DeltaController::new(capabilities.max_threads),
-    );
+    let mut tasks = ApplicationContext::new(letterbox_size, |_| {
+        DeltaController::new(capabilities.max_threads)
+    });
 
     loop {
         match socket::read(&mut rdr)? {
@@ -65,16 +68,15 @@ fn main() -> io::Result<()> {
     ctrlc::set_handler(|| {
         let _ = socket::close();
         process::exit(0);
-    }).unwrap();
+    })
+    .unwrap();
 
     if once {
         let stream = listener.incoming().next().unwrap()?;
         handle_client(stream, idle_power, letterbox_size)?;
     } else {
         for stream in listener.incoming().map_while(Result::ok) {
-            thread::spawn(move || {
-                handle_client(stream, idle_power, letterbox_size).unwrap()
-            });
+            thread::spawn(move || handle_client(stream, idle_power, letterbox_size).unwrap());
         }
     }
 

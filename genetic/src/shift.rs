@@ -15,7 +15,8 @@ use crate::GeneticConfig;
 /// and avoids state that must be carried across many generations.
 pub fn detect_shift(scores: impl IntoIterator<Item = (f32, f32)>, config: &GeneticConfig) -> bool {
     // Use a relative change metric to normalize across tasks with different absolute scales.
-    let mut deltas: Vec<f32> = scores.into_iter()
+    let mut deltas: Vec<f32> = scores
+        .into_iter()
         .map(|(previous, current)| (current / (previous + f32::EPSILON) - 1.0).abs())
         .collect();
 
@@ -25,7 +26,11 @@ pub fn detect_shift(scores: impl IntoIterator<Item = (f32, f32)>, config: &Genet
     }
 
     let change = median(&mut deltas);
-    log::trace!("Shift detection: delta={:.3}, threshold={:.3}", change, config.immigration_change_threshold);
+    log::trace!(
+        "Shift detection: delta={:.3}, threshold={:.3}",
+        change,
+        config.immigration_change_threshold
+    );
     if change < config.immigration_change_threshold {
         return false;
     }
@@ -34,7 +39,11 @@ pub fn detect_shift(scores: impl IntoIterator<Item = (f32, f32)>, config: &Genet
     let robustness = change / (median(&mut deviations) + f32::EPSILON);
     let detected = robustness >= config.immigration_robustness_threshold;
     if detected {
-        log::debug!("Shift detected: change={:.2}%, robustness={:.2}", change * 100.0, robustness);
+        log::debug!(
+            "Shift detected: change={:.2}%, robustness={:.2}",
+            change * 100.0,
+            robustness
+        );
     }
     detected
 }
@@ -47,7 +56,8 @@ pub fn relative_score_spread(scores: &[f32]) -> f32 {
         return 0.0;
     }
 
-    let mut deviations: Vec<f32> = scores.iter()
+    let mut deviations: Vec<f32> = scores
+        .iter()
         .map(|&score| (score - median_score).abs() / median_score)
         .collect();
     median(&mut deviations)
@@ -74,6 +84,12 @@ mod tests {
         assert!(!detect(&[]));
         assert!(!detect(&[(1.0, 1.01); 10]));
         assert!(!detect(&[(1.0, 1.5); 4]));
-        assert!(!detect(&[(1.0, 1.0), (1.0, 1.2), (1.0, 1.4), (1.0, 1.6), (1.0, 1.8)]));
+        assert!(!detect(&[
+            (1.0, 1.0),
+            (1.0, 1.2),
+            (1.0, 1.4),
+            (1.0, 1.6),
+            (1.0, 1.8)
+        ]));
     }
 }

@@ -56,7 +56,11 @@ impl Gene for Threads {
         if !rand::random_bool(strength as f64) {
             return value;
         }
-        let mutated = if rand::random() { value.saturating_add(1) } else { value.saturating_sub(1) };
+        let mutated = if rand::random() {
+            value.saturating_add(1)
+        } else {
+            value.saturating_sub(1)
+        };
         mutated.clamp(self.min, self.max)
     }
 

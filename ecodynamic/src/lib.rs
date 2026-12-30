@@ -1,6 +1,10 @@
 mod connection;
 
-use std::{hash::{DefaultHasher, Hash, Hasher}, io, time::Instant};
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    io,
+    time::Instant,
+};
 
 use ecodynamic_api::*;
 use rapl_energy::Rapl;
@@ -77,7 +81,9 @@ impl<'a> Task<'a> {
     ///
     /// Returns the sample for convenience.
     pub fn end(&mut self) -> io::Result<Sample> {
-        let (time, energy) = self.start.take()
+        let (time, energy) = self
+            .start
+            .take()
             .expect("Task must be started before ending");
 
         let sample = self.build_sample(time, energy);

@@ -14,7 +14,7 @@ where
 {
     letterbox_size: usize,
     build_controller: F,
-    context: HashMap<i32, (Letterbox, C)>
+    context: HashMap<i32, (Letterbox, C)>,
 }
 
 impl<C, F> ApplicationContext<C, F>
@@ -38,19 +38,20 @@ where
     }
 
     pub fn request(&mut self, request: &Request) -> Demand {
-        let (letterbox, controller) = self.context.entry(request.task_id)
-            .or_insert_with(|| {
-                log::debug!("Instantiating task {}", request.task_id);
-                let letterbox = Letterbox::new(self.letterbox_size);
-                let controller = (self.build_controller)(request);
-                (letterbox, controller)
-            });
+        let (letterbox, controller) = self.context.entry(request.task_id).or_insert_with(|| {
+            log::debug!("Instantiating task {}", request.task_id);
+            let letterbox = Letterbox::new(self.letterbox_size);
+            let controller = (self.build_controller)(request);
+            (letterbox, controller)
+        });
         let index = letterbox.len();
         controller.request(index)
     }
 
     pub fn push(&mut self, sample: Sample) {
-        let (letterbox, controller) = self.context.get_mut(&sample.task_id)
+        let (letterbox, controller) = self
+            .context
+            .get_mut(&sample.task_id)
             .expect("Received sample for a task that has not yet been instantiated");
         if let Some(samples) = letterbox.push(sample) {
             controller.evolve(samples);

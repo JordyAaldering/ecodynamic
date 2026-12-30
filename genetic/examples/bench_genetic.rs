@@ -130,7 +130,12 @@ fn run(
 
         let energy = energy_curve.eval(t, energy_cv);
         let runtime = runtime_curve.eval(t, runtime_cv);
-        let sample = Sample { task_id: 0, energy, runtime, usertime: None };
+        let sample = Sample {
+            task_id: 0,
+            energy,
+            runtime,
+            usertime: None,
+        };
 
         let score = sample.score(config.energy_preference);
         let score_error_ratio = (score - best_score).abs() / best_score.abs().max(f32::EPSILON);
@@ -168,9 +173,15 @@ fn main() {
         CONVERGENCE_THRESHOLD_MULTIPLIER,
     );
 
-    println!("┌─────────────────────────────────┬──────────┬──────────┬──────────┬──────────┬────────┐");
-    println!("│ Test Case                       │ Optimal  │ Median   │ Q1       │ Q3       │ Conv%  │");
-    println!("├─────────────────────────────────┼──────────┼──────────┼──────────┼──────────┼────────┤");
+    println!(
+        "┌─────────────────────────────────┬──────────┬──────────┬──────────┬──────────┬────────┐"
+    );
+    println!(
+        "│ Test Case                       │ Optimal  │ Median   │ Q1       │ Q3       │ Conv%  │"
+    );
+    println!(
+        "├─────────────────────────────────┼──────────┼──────────┼──────────┼──────────┼────────┤"
+    );
 
     let mut pcap_min = f32::MAX;
     let mut pcap_max = f32::MIN;
@@ -240,7 +251,9 @@ fn main() {
         }
     }
 
-    println!("├─────────────────────────────────┼──────────┼──────────┼──────────┼──────────┼────────┤");
+    println!(
+        "├─────────────────────────────────┼──────────┼──────────┼──────────┼──────────┼────────┤"
+    );
     println!(
         "│ {:<31} │ {:>6.3}W  │ {:>5}    │ {:>5}    │ {:>5}    │ {:>5.1}% │",
         "Min", pcap_min, median_min, q1_min, q3_min, conv_min,
@@ -250,13 +263,22 @@ fn main() {
         "Max", pcap_max, median_max, q1_max, q3_max, conv_max,
     );
 
-    println!("└─────────────────────────────────┴──────────┴──────────┴──────────┴──────────┴────────┘");
+    println!(
+        "└─────────────────────────────────┴──────────┴──────────┴──────────┴──────────┴────────┘"
+    );
     println!();
-    println!("Configuration: pop={}, sr={}, mr={}, e_pref={}",
-        letterbox_size, config.survival_rate, config.mutation_rate,
-        config.energy_preference);
-    println!("Convergence: {}/{} within {:.2}% of optimal over {} runs (max {} iters)",
-        CONVERGENCE_REQUIRED, CONVERGENCE_WINDOW, convergence_score_threshold * 100.0, BENCHMARK_RUNS, MAX_ITERATIONS);
+    println!(
+        "Configuration: pop={}, sr={}, mr={}, e_pref={}",
+        letterbox_size, config.survival_rate, config.mutation_rate, config.energy_preference
+    );
+    println!(
+        "Convergence: {}/{} within {:.2}% of optimal over {} runs (max {} iters)",
+        CONVERGENCE_REQUIRED,
+        CONVERGENCE_WINDOW,
+        convergence_score_threshold * 100.0,
+        BENCHMARK_RUNS,
+        MAX_ITERATIONS
+    );
 }
 
 fn has_converged(recent_score_error_ratios: &[f32], convergence_score_threshold: f32) -> bool {

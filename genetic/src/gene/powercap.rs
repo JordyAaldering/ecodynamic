@@ -11,7 +11,10 @@ pub struct Powercap {
 
 impl Powercap {
     pub fn new(min: f32, max: f32) -> Self {
-        assert!(0.0 <= min && min <= max && max <= 1.0, "invalid power range: {min}..={max}");
+        assert!(
+            0.0 <= min && min <= max && max <= 1.0,
+            "invalid power range: {min}..={max}"
+        );
         Self { min, max }
     }
 

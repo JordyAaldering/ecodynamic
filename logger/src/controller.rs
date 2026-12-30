@@ -7,9 +7,7 @@ pub struct FixedController {
 
 impl FixedController {
     pub fn new(num_threads: u16) -> Self {
-        Self {
-            num_threads,
-        }
+        Self { num_threads }
     }
 }
 

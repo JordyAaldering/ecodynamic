@@ -32,5 +32,9 @@ pub trait Gene {
 /// Position of `index` in an even spread of `count` values, in [0,1].
 fn fraction(index: usize, count: usize) -> f32 {
     debug_assert!(index < count);
-    if count <= 1 { 0.0 } else { index as f32 / (count - 1) as f32 }
+    if count <= 1 {
+        0.0
+    } else {
+        index as f32 / (count - 1) as f32
+    }
 }

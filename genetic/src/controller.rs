@@ -27,7 +27,8 @@ impl<'a> Controller for GeneticController<'a> {
 
     fn evolve(&mut self, samples: Vec<Sample>) {
         debug_assert_eq!(samples.len(), self.population.len());
-        let scores: Vec<f32> = samples.iter()
+        let scores: Vec<f32> = samples
+            .iter()
             .map(|sample| sample.score(self.config.energy_preference))
             .collect();
 
@@ -58,7 +59,13 @@ impl<'a> Controller for GeneticController<'a> {
 impl<'a> GeneticController<'a> {
     /// Instead of randomly initialized values, use an even spread over valid configurations to
     /// reduce duplication and increase the chances of finding an optimum immediately.
-    pub fn new(letterbox_size: usize, config: &'a GeneticConfig, app: &Properties, env: &HardwareCapabilities, variants: Vec<i32>) -> Self {
+    pub fn new(
+        letterbox_size: usize,
+        config: &'a GeneticConfig,
+        app: &Properties,
+        env: &HardwareCapabilities,
+        variants: Vec<i32>,
+    ) -> Self {
         let space = SearchSpace::new(app, env, variants);
 
         let mut population: Vec<_> = (0..letterbox_size)
@@ -95,7 +102,9 @@ impl<'a> GeneticController<'a> {
             return false;
         }
 
-        let comparable = self.population.iter()
+        let comparable = self
+            .population
+            .iter()
             .zip(scores)
             .filter_map(|(chromosome, &score)| Some((chromosome.prev_score?, score)));
         let shifted = detect_shift(comparable, self.config);
@@ -115,12 +124,16 @@ impl<'a> GeneticController<'a> {
     fn rank(&mut self, scores: &[f32]) {
         let nudge_strength = if self.config.do_nudging {
             // Cap the nudge strength to a fraction of this generation's own relative score spread
-            self.config.nudge_strength.min(relative_score_spread(scores) * self.config.nudge_relative_cap)
+            self.config
+                .nudge_strength
+                .min(relative_score_spread(scores) * self.config.nudge_relative_cap)
         } else {
             0.0
         };
 
-        let mut ranked: Vec<_> = self.population.drain(..)
+        let mut ranked: Vec<_> = self
+            .population
+            .drain(..)
             .zip(scores)
             .map(|(chromosome, &score)| {
                 let alignment = self.space.alignment(
@@ -133,7 +146,10 @@ impl<'a> GeneticController<'a> {
             })
             .collect();
         ranked.sort_by(|(a, _), (b, _)| a.total_cmp(b));
-        self.population = ranked.into_iter().map(|(_, chromosome)| chromosome).collect();
+        self.population = ranked
+            .into_iter()
+            .map(|(_, chromosome)| chromosome)
+            .collect();
     }
 
     /// There is always at least one survivor, as we need parents to breed from.
@@ -188,10 +204,15 @@ impl<'a> GeneticController<'a> {
     fn decay_rates(&mut self) {
         let config = self.config;
         self.effective_survival_rate *= 1.0 - config.survival_rate_decay;
-        self.effective_mutation_rate = (self.effective_mutation_rate * (1.0 - config.mutation_rate_decay))
+        self.effective_mutation_rate = (self.effective_mutation_rate
+            * (1.0 - config.mutation_rate_decay))
             .max(config.mutation_rate_min);
-        log::debug!("Generation {}: survival rate={:.3}, mutation rate={:.3}",
-            self.generation, self.effective_survival_rate, self.effective_mutation_rate);
+        log::debug!(
+            "Generation {}: survival rate={:.3}, mutation rate={:.3}",
+            self.generation,
+            self.effective_survival_rate,
+            self.effective_mutation_rate
+        );
     }
 
     /// To minimise changes in the runtime we sort by the recommended power limit
@@ -200,7 +221,11 @@ impl<'a> GeneticController<'a> {
         let descending = self.sort_descending;
         self.population.sort_by(|a, b| {
             let ordering = a.genome.powercap.total_cmp(&b.genome.powercap);
-            if descending { ordering.reverse() } else { ordering }
+            if descending {
+                ordering.reverse()
+            } else {
+                ordering
+            }
         });
         self.sort_descending = !descending;
     }
@@ -209,8 +234,13 @@ impl<'a> GeneticController<'a> {
         if log::log_enabled!(log::Level::Debug) {
             let mut sorted = scores.to_vec();
             let median = median(&mut sorted);
-            log::debug!("Generation {}: best_score={:.4}, worst_score={:.4}, median_score={:.4}",
-                self.generation, sorted[0], sorted[sorted.len() - 1], median);
+            log::debug!(
+                "Generation {}: best_score={:.4}, worst_score={:.4}, median_score={:.4}",
+                self.generation,
+                sorted[0],
+                sorted[sorted.len() - 1],
+                median
+            );
         }
     }
 }
@@ -229,13 +259,26 @@ mod tests {
     use super::*;
 
     fn sample(energy: f32) -> Sample {
-        Sample { task_id: 0, energy, runtime: 1.0, usertime: None }
+        Sample {
+            task_id: 0,
+            energy,
+            runtime: 1.0,
+            usertime: None,
+        }
     }
 
     /// Run with every control enabled, and return the most recent generation of demands.
-    fn run(size: usize, args: &[&str], generations: usize, cost: impl Fn(usize, &Demand) -> f32) -> (Vec<Demand>, usize) {
+    fn run(
+        size: usize,
+        args: &[&str],
+        generations: usize,
+        cost: impl Fn(usize, &Demand) -> f32,
+    ) -> (Vec<Demand>, usize) {
         let config = GeneticConfig::parse_from([&["test"], args].concat());
-        let app = Properties { pid: 0, max_threads: 8 };
+        let app = Properties {
+            pid: 0,
+            max_threads: 8,
+        };
         let env = HardwareCapabilities {
             core_count: 8,
             thread_count: 8,
@@ -251,19 +294,32 @@ mod tests {
         let mut controller = GeneticController::new(size, &config, &app, &env, vec![10, 20, 30]);
         let mut immigrations = 0;
         for generation in 0..generations {
-            let samples = (0..size).map(|i| sample(cost(generation, &controller.request(i)))).collect();
+            let samples = (0..size)
+                .map(|i| sample(cost(generation, &controller.request(i))))
+                .collect();
             controller.evolve(samples);
             assert_eq!(controller.population.len(), size);
             immigrations += controller.immigration_was_triggered as usize;
         }
-        ((0..size).map(|i| controller.request(i)).collect(), immigrations)
+        (
+            (0..size).map(|i| controller.request(i)).collect(),
+            immigrations,
+        )
     }
 
     #[test]
     fn finds_the_best_variant() {
         for best in [10, 20, 30] {
-            let (demands, _) = run(20, &[], 20, |_, demand| if demand.variant == best { 1.0 } else { 10.0 });
-            let count = demands.iter().filter(|demand| demand.variant == best).count();
+            let (demands, _) = run(
+                20,
+                &[],
+                20,
+                |_, demand| if demand.variant == best { 1.0 } else { 10.0 },
+            );
+            let count = demands
+                .iter()
+                .filter(|demand| demand.variant == best)
+                .count();
             assert!(count >= 15, "only {count} of 20 chose variant {best}");
         }
     }
@@ -271,7 +327,10 @@ mod tests {
     #[test]
     fn each_task_uses_the_variants_of_its_request() {
         let config = GeneticConfig::parse_from(["test"]);
-        let app = Properties { pid: 0, max_threads: 8 };
+        let app = Properties {
+            pid: 0,
+            max_threads: 8,
+        };
         let env = HardwareCapabilities {
             core_count: 8,
             thread_count: 8,
@@ -292,14 +351,21 @@ mod tests {
             (2, vec![5], [5; 4]),
             (3, vec![], [0; 4]),
         ] {
-            let request = Request { task_id, variants, problem_size: None };
+            let request = Request {
+                task_id,
+                variants,
+                problem_size: None,
+            };
             let actual = [(); 4].map(|_| {
                 let demand = tasks.request(&request);
                 // Stay within the first generation, whose variants are deterministic
                 let (index, controller) = tasks.current(&request);
                 assert_eq!(controller.request(index).variant, demand.variant);
                 if index < 3 {
-                    tasks.push(Sample { task_id, ..sample(1.0) });
+                    tasks.push(Sample {
+                        task_id,
+                        ..sample(1.0)
+                    });
                 }
                 demand.variant
             });
@@ -311,7 +377,12 @@ mod tests {
     fn immigrates_only_after_a_shift() {
         let (_, stable) = run(20, &[], 20, |_, _| 1.0);
         assert_eq!(stable, 0);
-        let (_, shifted) = run(20, &[], 20, |generation, _| if generation < 15 { 1.0 } else { 2.0 });
+        let (_, shifted) = run(
+            20,
+            &[],
+            20,
+            |generation, _| if generation < 15 { 1.0 } else { 2.0 },
+        );
         assert_eq!(shifted, 1);
     }
 
@@ -320,7 +391,20 @@ mod tests {
         let shifting = |generation: usize, _: &Demand| if generation % 5 < 3 { 1.0 } else { 2.0 };
         for size in [1, 2, 3, 20] {
             for rate in ["0.01", "0.5", "1.0"] {
-                run(size, &["--nudge", "--survival-rate", rate, "--immigration-rate", rate, "--immigration-min-matched-scores", "1"], 50, shifting);
+                run(
+                    size,
+                    &[
+                        "--nudge",
+                        "--survival-rate",
+                        rate,
+                        "--immigration-rate",
+                        rate,
+                        "--immigration-min-matched-scores",
+                        "1",
+                    ],
+                    50,
+                    shifting,
+                );
             }
         }
     }

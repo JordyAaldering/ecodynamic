@@ -9,7 +9,9 @@ fn generate(len: usize) -> Vec<u64> {
     let mut state: u64 = 42;
     (0..len)
         .map(|_| {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             state >> 32
         })
         .collect()
@@ -32,8 +34,8 @@ fn main() -> io::Result<()> {
 
     let mut connection = ecodynamic::connect(max_threads)?;
 
-    let mut task = ecodynamic::task(&mut connection, "sort")
-        .with_variants([MERGE_SORT, QUICK_SORT]);
+    let mut task =
+        ecodynamic::task(&mut connection, "sort").with_variants([MERGE_SORT, QUICK_SORT]);
 
     let unsorted = generate(10_000_000);
 
